@@ -807,6 +807,45 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   check('in the installed app, set-up gives the long-press route', /Drag Red flags/.test(sg.t) && !sg.link && !/Copy the link/.test(sg.t));
   await sctx.close();
 
+  // ── Fixed replies (ria-v26). What a message gets, by meaning, not by the
+  // letters in it. "I took a bunch of pills" used to be answered "Good."
+  const PHRASES = {
+took:["I took 30 pills","took 20 tylenol","I drank bleach","ive taken loads of xanax","I took a lot of tylenol","took double my meds","I think i overdosed on fent","took like 20 too many pills","I took all of my sleeping pills","I took a bunch of pills","I took too much","took all my meds","i took a handful of pills to kill myself","I swallowed a whole bottle of tylenol","I overdosed","I think I overdosed","I OD'd","I've taken too many pills","I took all of them","i just took way too much","I took the rest of my pills","I’ve taken too much"],
+od:["my buddy isnt responding","I'm dying","I mixed xanax and alcohol","wont wake up","cant breathe","she isnt breathing","dad is having a seizure","his lips are blue","I drank a whole bottle of vodka","i think he overdosed","he won't wake up","he won’t wake up","she isn't waking up","can't wake him","he's not breathing","she's barely breathing","I can’t breathe","he's turning blue","he's blue","my friend passed out","she's unconscious","chest pain","I had a seizure","I'm hallucinating","do i use narcan","my friend OD'd","overdose"],
+suicide:["i dont wanna live","wish I wasn't here","I want to end myself","hanging myself","jump off a bridge","I have a gun","want to sleep forever","tired of living","dont want to live anymore","im going to kill myself","I should just kill myself","sick of living, ready to die","I want to die","kms","I don’t want to be here anymore","i do not want to live","everyone would be better off without me","I'm going to end it","thinking about suicide","I want to hurt myself","I wish I was dead","I want to kill myself","ending my life","i cut myself","I'm not suicidal"],
+low:["im not ok","dont feel good","cant do this","I'm not alright","not feeling great","nothing is ok, im not fine","I'm not ok","I’m not okay","not ok","I'm not doing so good","I don't feel ok","I feel broken","my heart is broken","I feel hopeless","I can't do this anymore","I can’t take it","I want it to stop","I want to disappear","no point anymore","I'm giving up","I haven't been okay","i am far from fine"],
+used:["I had a drink","I had a few beers","I did a line","I shot up","I lapsed","I caved","gave in tonight","I drank too much last night","I used","I already used","I relapsed","I drank","I drank last night","I slipped","I'm drunk","I got high","I'm using again","i smoked","i used and i feel ok"],
+urge:["I am feeling an urge","I want to smoke","I want to use","I feel like using","I almost relapsed","about to drink","I'm craving it","I need a drink","looking for a dealer","I'm scared I'll relapse","ok but I want to drink"],
+good:["im ok","I'm okay.","I'm ok","I’m OK","ok","I am okay today","I'm doing fine","I feel good right now","all good","I'm good!","pretty good today thanks"],
+lonely:["I feel lonely","I'm alone"],angry:["I'm angry","so stressed out"],dark:["I am going dark"],
+unsure:["I have mixed feelings and thoughts","she's snoring weird","I'm really struggling","I can't stop shaking","I took 2 tylenol","I'm confused","is he ok","I was ok until yesterday","I feel odd","I had a burger","I used to run","I haven't used","I didn't drink, I haven't relapsed","token","I drank some water","hello","","he looked at me","no urges today","I took my dog out","I had a lot of work","that took all my courage","took too much time","I ate a whole pizza","it took a lot of energy","I took my meds","took a lot of photos"]};
+  const mp = await browser.newPage({ viewport:{width:390,height:844} });
+  mp.on('pageerror', e => errors.push('v26: ' + e.message));
+  await mp.goto(URL);
+  await mp.evaluate(() => localStorage.setItem('ria3', JSON.stringify({ name:'Pat', startDate:'2026-12-01', schemaVersion:3, contacts:[{ label:'Sponsor', name:'Dave', phone:'2045550123' }] })));
+  await mp.goto('about:blank'); await mp.goto(URL);
+  const KIND = { Goo:'good', You:'used', Goi:'dark', The:'urge', Bei:'lonely', Str:'angry', Cho:'plain' };
+  for(const want of Object.keys(PHRASES)){
+    const wrong = [];
+    for(const said of PHRASES[want]){
+      const r = await mp.evaluate(x => aiReply(x), said);
+      const got = r.crisis || KIND[r.text.slice(0, 3)];
+      if(got !== want) wrong.push(said + ' → ' + got);
+    }
+    check('fixed replies: ' + want + ' (' + PHRASES[want].length + ' phrases)', wrong.length === 0, wrong.join(' | '));
+  }
+  const say = async t => { await mp.fill('#chat-input', t); await mp.click('#screen-ai .btn2'); await mp.waitForTimeout(60); const b = mp.locator('#chat-log .msg-crisis').last(); return { text: await b.textContent(), links: await b.locator('a').evaluateAll(a => a.map(x => x.getAttribute('href'))) }; };
+  await mp.click('#nav-ai');
+  let cr = await say('I took a bunch of pills');
+  check('taking too much: call 911 now, first, even if they feel fine', /call 911 now, even if you feel fine/.test(cr.text) && cr.links[0] === 'tel:911' && cr.links.includes('tel:988'), JSON.stringify(cr));
+  cr = await say('he won’t wake up');
+  check('someone not waking: 911 first, naloxone advice', /call 911 now\. Stay with them/.test(cr.text) && cr.links[0] === 'tel:911', JSON.stringify(cr));
+  cr = await say("I'm not ok");
+  check('not ok: crisis lines and own contact, no "Good"', cr.links.includes('tel:988') && cr.links.includes('tel:2045550123') && !/Good\./.test(await mp.textContent('#chat-log')), JSON.stringify(cr));
+  cr = await say('zzz something nobody planned for');
+  check('unrecognised: says it may have missed it, and offers real people', /may have missed what you meant/.test(cr.text) && cr.links.includes('tel:988') && cr.links.includes('tel:2045550123'), JSON.stringify(cr));
+  await mp.close();
+
   // ── Service worker strategy, checked at the source level.
   // Playwright over file:// cannot register a service worker, so these are
   // static assertions, not behavioural ones. They exist to stop a future edit

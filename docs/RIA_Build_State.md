@@ -32,7 +32,7 @@ index-stable-v1.html       428 lines   rollback copy (= the pre-rebuild tag)
 index-broken-test.html    1396 lines   dead
 index-broken-test-2.html  1094 lines   dead
 sw.js                      123 lines   service worker, cache "ria-v15", network-first navigations
-smoke.js                              Playwright suite, 233 assertions
+smoke.js                              Playwright suite, 248 assertions
 CHANGES.md                  45 lines   narrative changelog for the 2026-09-05 build — stale
 manifest.json               26 lines   PWA manifest
 _redirects                   1 line    inert on GitHub Pages — see §1
@@ -82,6 +82,13 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 *Not built:* native interception (Android `CallRedirectionService` / app-launch detection), iPhone support (Shortcuts automations open Safari, which has separate storage from the home-screen app — untested and expected not to work), editing a flag's reason.
 
+**Fixed 2026-12-23 — Moment tab gave dangerous replies (`ria-v26`).** `aiReply()` matched letters, not words: any message containing "ok" got "Good. Protect the momentum", including "I took a bunch of pills", "I'm not ok" and "I'm broken"; "he won't wake up" got the generic prompt. Curly apostrophes defeated the crisis patterns. The suite had only tried phrases that already worked.
+
+- Whole-word, order-dependent patterns: taken too much → suicide → emergency → used → not ok → the rest. "Good" needs the whole message to be a plain "I'm ok".
+- **Safety net:** an unrecognised message says RIA may have missed the meaning and still shows crisis lines and the user's contact. Word matching will always miss some; do not remove this.
+- Emergencies list 911 first as a button. New copy for "taken too much" and for the safety net. **Not yet clinically reviewed.**
+- The suite tests about 170 phrases by the reply they should get. Add any real miss to `PHRASES` before fixing it.
+
 **Added 2026-12-23 — "Red flags" long-press shortcut (`ria-v25`).** On the author's Android phone the pause screen opened inside the installed app with the user's own reason, but there was no way to add a home-screen shortcut from there. `manifest.json` now declares one app shortcut, `index.html#flags`: hold the RIA icon, drag **Red flags** out. One flag opens its pause; several open the list. Set-up steps differ for the installed app and a browser tab (`isStandalonePWA()`). **Limits:** one icon for all flags, not one per app, so it cannot imitate the real app's icon. An installed copy only gains the shortcut when Chrome refreshes its package, which can take days. **Not verified on a phone.**
 
 **Added 2026-12-23 — look back: month and quarter (`ria-v23`).** A card at Support → **Look back**, worked out from `checkinLog` each time it is drawn (`renderLookback()`); nothing is stored.
@@ -107,7 +114,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 **Verified 2026-09-06:** zero `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `navigator.geolocation` in `index.html` — asserted on every suite run, so it still holds. The only outbound URLs are four meeting links. The "everything stays on device" claim **holds in code today.**
 
-**Test coverage:** `smoke.js` — Playwright, **233 assertions**, all passing (Linux container, 2026-12-23; last confirmed on the author's Mac at 93, 2026-09-07).
+**Test coverage:** `smoke.js` — Playwright, **248 assertions**, all passing (Linux container, 2026-12-23; last confirmed on the author's Mac at 93, 2026-09-07).
 
 ```bash
 npm install playwright && npx playwright install chromium

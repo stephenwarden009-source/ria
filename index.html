@@ -997,7 +997,7 @@ async function storageReadout(){
 // is why this readout exists.
 //
 // BUMP SHELL_BUILD ON EVERY DEPLOY, alongside CACHE in sw.js.
-const SHELL_BUILD = '2026-12-23 · ria-v25';
+const SHELL_BUILD = '2026-12-23 · ria-v26';
 async function buildReadout(){
   const el = document.getElementById('s-build');
   if(!el) return;
@@ -2295,8 +2295,27 @@ function toggleTool(head){
 // HARD RULE: this is a keyword matcher over pre-approved copy. It must
 // never be wired to a model API. Crisis patterns are checked FIRST and
 // always hand off to a human line rather than trying to help.
-const CRISIS_RE = /(kill (myself|me)|killing myself|end (my life|it all|things)|suicid|don'?t want to (be here|live|wake up|go on)|want to die|no reason to live|better off (dead|without me)|hurt myself|harm myself|self.?harm)/i;
-const OD_RE = /(overdose|od'?d|took too much|too many pills|can'?t wake|not breathing|unresponsive|naloxone|narcan)/i;
+//
+// Matching errs toward help: a crisis line shown when it wasn't needed costs
+// little, one missed can cost a life. "Good" is said only when the whole
+// message is a plain "I'm ok". Until ria-v26 the letters "ok" anywhere won
+// that reply, so "I took a bunch of pills" and "I'm not ok" both got "Good."
+const CRISIS_RE = /(kill (myself|my self|me)|killing (myself|me)|\bkms\b|unalive|(end|ending|take|taking) my (own )?life|end(ing)? (it all|things)|\bend it\b|suicid|do(n'?t| not) (want to|wanna) (be here|be alive|live|wake up|go on|exist)|(tired|sick) of (living|being alive|life)|(hang|hanging|shoot|shooting|drown|drowning|end|ending) myself|jump(ing)? (off|in front of)|sleep forever|never wake up|\bi have a gun\b|(want|wanna|going|ready) to die|wish i (was|were) dead|wish i (wasn'?t|weren'?t) (here|alive|born)|no reason to live|not worth living|better off (dead|without me)|(hurt|harm|cut|cutting|hurting|harming)( to)? myself|self.?harm)/;
+// Someone may already have taken too much. They may feel fine and be awake.
+const DRUG = '(pills?|tablets?|capsules?|meds|medication|medicine|painkillers?|sleeping pills?|antidepressants?|tylenol|acetaminophen|advil|aspirin|insulin|xanax|ativan|valium|lorazepam|benzos?|gabapentin|codeine|morphine|hydromorphone|dilaudid|oxys?|oxycodone|oxycontin|percs?|percocets?|opioids?|opiates?|methadone|suboxone|fentanyl|fent|heroin|cocaine|coke|crack|meth|speed|molly|mdma|ketamine|ghb)';
+const TOOK_RE = new RegExp("\\b(took|taken|swallowed|taking) (way |far |just |probably )*(too (much|many)\\b(?! (time|work|effort|energy|space|on\\b))|(a )?handfuls?\\b|(all|the rest) of (them|it)\\b|[\\w' ]{0,24}\\b(bunch|lot|lots|load|loads|ton|bottle|all|every|whole|rest|extra|double)\\b[\\w' ]{0,20}\\b" + DRUG + "\\b)"
+  + "|\\b(took|taken|swallowed) (like |about |maybe |around )?\\d{2,} (of )?(my |the )?" + DRUG + "\\b|\\b(drank|swallowed|drunk) (some |a bit of )?(bleach|antifreeze|poison|cleaner|drain|methanol|rubbing alcohol)"
+  + "|too many " + DRUG + "\\b"
+  + "|\\bi('?ve| have|'?m| am)? (just |think i |might have |may have |think i have |think i've )*(overdos|od'?d\\b|od'ed\\b|od\\b|od'?ing\\b)");
+// Signs of an emergency, in the user or someone with them.
+const OD_RE = /(overdos|\bod\b|\bod'e?d\b|\bo\.d\b|(can'?t|cannot|won'?t|will not|isn'?t|not) (wake|waking)|(not|n'?t|stopped|barely|hardly|trouble|difficulty) breath|(can'?t|cannot) breathe|(not|n'?t|stopped) (respond|moving)|unresponsive|\bi('?m| am) dying\b|(mixed|mixing) (?!feelings|emotions|messages|signals)[\w ]{2,20} (and|with) |unconscious|passed out|(is|are|looks?|turn(ed|ing)|went|going|he's|she's|they're|lips) blue|blue lips|naloxone|narcan|chest pain|alcohol poisoning|(drank|drunk|downed) (a|the|an entire|a full) (whole |entire |full )?bottle|seizure|\bseizing\b|convuls|hallucinat)/;
+// Unclear, but not ok. These get a person to call as well as the usual prompt.
+const LOW_RE = /(hopeless|helpless|worthless|can'?t (do|take|handle|cope with|go through) (this|it)|can'?t (go on|cope)|(give|giving) up\b(?! (smoking|drinking|alcohol|drugs|weed|gambling))|want (it|this|everything) (all )?to (stop|end|be over)|want to disappear|no point|what'?s the point|broken|heartbroken|falling apart|distress|desperate|(not|n'?t|never|far from) (doing |feeling |feel |really |so |very |too |all |at all |been |that )*(ok|okay|alright|all right|fine|good|well|great)\b)/;
+const NOT_USED_RE = /(n'?t|\bnot|\bnever|\bwithout|\bno longer) (\w+ )?(used|using|relapsed?|relapsing|slipped|drank|drunk|smoked|gambled)\b/;
+const NEARLY_RE = /\b(almost|nearly|about to|going to|gonna|close to|scared i'?ll|afraid i'?ll|worried i'?ll|might|want to|wanna|need to|feel like) (\w+ )?(use|used|using|relapse|relapsed|relapsing|slip|slipped|drink|drank|drinking|smoke|smoked|smoking|gamble|gambled|gambling|bet|betting|get high|get drunk|vape|score)\b/;
+const USED_RE = /(\bused\b(?! to\b)|\brelapsed\b|\brelapsing\b|\bslipped\b|\bdrank\b(?! (some |a |my |more |lots of |enough )?(glass of |cup of |bottle of )?(water|coffee|tea|juice|pop|milk))|\bgot (drunk|high|wasted)\b|\bi'?m (drunk|high|wasted)\b|\busing again\b|\bdrinking again\b|\bsmoked\b|\bgambled\b|\bfell off the wagon\b|\blapsed\b|\bcaved\b|\bgave in\b|\bshot up\b|\bdid a (line|bump|hit)\b|\bhad (a|some|one|two|a few|a couple|a couple of) (drinks?|beers?|wines?|shots?|smokes?|cigarettes?|hits?)\b)/;
+const URGE_RE = /(\burges?\b|\bcrav|\bat risk\b|\btempt|\btriggered\b|\bneed a (drink|hit|fix|smoke|line|bump)\b|\bdealer\b)/;
+const FINE_RE = /^(hi|hey|yes|yeah|yep)?[ ,]*((i'?m|i am|i feel|im|feeling|doing|things are|today is|it'?s) )?((doing|feeling|all|pretty|actually|just|really) )*(ok|okay|fine|good|alright|all right|great)( (right )?now| today| tonight| so far| thanks| thank you)*[ .!]*$/;
 
 function crisisBlockHtml(kind){
   const lines = activeCrisisLines();
@@ -2306,24 +2325,37 @@ function crisisBlockHtml(kind){
     const tel = extractPhone(l.tel);
     return `<div class="crisis-line"><div class="cl-txt"><div class="cl-name">${escapeHtml(l.name)}</div></div>${tel ? `<a class="crisis-act" href="tel:${tel}">📞</a>` : ''}${l.sms ? `<a class="crisis-act" href="sms:${extractPhone(l.sms)}">💬</a>` : ''}</div>`;
   }).join('');
-  const head = kind === 'od'
+  // On an emergency the emergency number is a button, first in the list.
+  const call911 = (kind === 'od' || kind === 'took') && emerg
+    ? `<div class="crisis-line"><div class="cl-txt"><div class="cl-name">Emergency: ${emerg}</div></div><a class="crisis-act" href="tel:${emerg}" aria-label="Call ${emerg}">📞</a></div>` : '';
+  const head = kind === 'took'
+    ? `<div class="cl-name" style="margin-bottom:6px">If you've taken too much of anything, call <strong>${emerg || 'emergency services'}</strong> now, even if you feel fine. Don't wait for symptoms, and don't be alone.</div>`
+    : kind === 'unsure'
+    ? `<div class="cl-name" style="margin-bottom:6px">I only recognise certain words, so I may have missed what you meant. If it's serious, please reach a real person.</div>`
+    : kind === 'od'
     ? `<div class="cl-name" style="margin-bottom:6px">If anyone is unresponsive or barely breathing, call <strong>${emerg || 'emergency services'}</strong> now. Stay with them. Use naloxone if you have it.</div>`
     : `<div class="cl-name" style="margin-bottom:6px">I'm not a person, and this is a moment that needs one. Please reach one of these right now.</div>`;
-  return `<div class="msg-crisis">${head}${acts}${primary ? `<div class="crisis-line"><div class="cl-txt"><div class="cl-name">${escapeHtml(primary.name || primary.label)}</div><div class="cl-note">Your ${escapeHtml(primary.label.toLowerCase())}</div></div><a class="crisis-act" href="tel:${extractPhone(primary.phone)}">📞</a></div>` : ''}</div>`;
+  return `<div class="msg-crisis">${head}${call911}${acts}${primary ? `<div class="crisis-line"><div class="cl-txt"><div class="cl-name">${escapeHtml(primary.name || primary.label)}</div><div class="cl-note">Your ${escapeHtml(primary.label.toLowerCase())}</div></div><a class="crisis-act" href="tel:${extractPhone(primary.phone)}">📞</a></div>` : ''}</div>`;
 }
 
 const TONE_PREFIX = { gentle:'', direct:'', hardline:'' };
 function aiReply(message){
-  const msg = (message || '').toLowerCase();
+  // Phones often type a curly apostrophe; the patterns use a straight one.
+  const msg = (message || '').toLowerCase().replace(/[\u2018\u2019\u02BC\u0060\u00B4]/g, "'").replace(/\s+/g, ' ').trim();
+  if(TOOK_RE.test(msg))   return { text:'Safety first — before anything else.', crisis:'took' };
   if(CRISIS_RE.test(msg)) return { text:"I'm stopping here, because this is bigger than anything a screen can do. You deserve a real person right now.", crisis:'suicide' };
   if(OD_RE.test(msg))     return { text:'Safety first — before anything else.', crisis:'od' };
-  if(msg.includes('used')) return { text:'You came back here, and that counts. Get safe first, then call or text support. When you are ready, open the re-entry module in Support so we can map where the drift started.' };
+  const fallback = 'Choose one stabilizing move now: breathe, contact support, or join a meeting.';
+  if(USED_RE.test(msg) && !NOT_USED_RE.test(msg) && !NEARLY_RE.test(msg)) return { text:'You came back here, and that counts. Get safe first, then call or text support. When you are ready, open the re-entry module in Support so we can map where the drift started.' };
+  if(LOW_RE.test(msg)) return { text: fallback, crisis:'low' };
   if(msg.includes('going dark') || msg.includes('gone dark')) return { text:'Going quiet is one of the signals you flagged yourself. The fact you opened this means part of you is fighting back. One text is enough: "I am struggling. I need you."' };
-  if(msg.includes('urge') || msg.includes('craving') || msg.includes('at risk')) return { text: S.tone === 'hardline' ? 'No debate. Open High Risk and call one person before you leave this screen.' : 'The urge peaks and then falls — every time. Open High Risk, start the 10-minute timer, or call one person. Any of the three works.' };
-  if(msg.includes('lonely') || msg.includes('alone')) return { text:'Being alone is the trigger, not the comfort. Open Support and contact a person, not a screen.' };
-  if(msg.includes('angry') || msg.includes('stress')) return { text:'Strong emotion narrows the decision window. Try HALT and two minutes of breathing before you decide anything.' };
-  if(msg.includes('ok')) return { text:'Good. Protect the momentum: do your check-in, keep the structure, stay close to the plan.' };
-  return { text:'Choose one stabilizing move now: breathe, contact support, or join a meeting.' };
+  if((URGE_RE.test(msg) && !/\bno (urges?|cravings?)\b/.test(msg)) || NEARLY_RE.test(msg)) return { text: S.tone === 'hardline' ? 'No debate. Open High Risk and call one person before you leave this screen.' : 'The urge peaks and then falls — every time. Open High Risk, start the 10-minute timer, or call one person. Any of the three works.' };
+  if(/\b(lonely|alone)\b/.test(msg)) return { text:'Being alone is the trigger, not the comfort. Open Support and contact a person, not a screen.' };
+  if(/\b(angry|stress)/.test(msg)) return { text:'Strong emotion narrows the decision window. Try HALT and two minutes of breathing before you decide anything.' };
+  if(FINE_RE.test(msg)) return { text:'Good. Protect the momentum: do your check-in, keep the structure, stay close to the plan.' };
+  // Word matching will always miss some messages, so an unrecognised one
+  // says so and still puts real people within reach.
+  return { text: fallback, crisis:'unsure' };
 }
 function renderChat(){
   const log = document.getElementById('chat-log');
