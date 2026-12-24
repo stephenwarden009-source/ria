@@ -687,6 +687,7 @@ input[type=range]{padding:0;background:transparent;border:none}
     <div class="sub" style="text-align:center;margin-bottom:18px">No shame. No restart from nothing. Let's map it, so next time we catch it earlier.</div>
     <div class="cq" data-q="firstPull"><div class="cq-lbl">When did you first feel the pull?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Days ago</div><div class="cqo" onclick="sel(this)">About a week ago</div><div class="cqo" onclick="sel(this)">It was sudden</div></div></div>
     <div class="cq" data-q="missedSignal"><div class="cq-lbl">What signal did you miss?</div><div class="cq-opts" id="relapse-signal-opts"></div></div>
+    <div class="cq"><div class="cq-lbl">Roughly what day did the relapse start?</div><input type="date" id="relapse-started" onchange="if(this.value > todayKey()) this.value = ''"><div class="small">Optional. A guess is fine. So is leaving it blank.</div></div>
     <div class="cq" data-q="need"><div class="cq-lbl">What do you need right now?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Call someone</div><div class="cqo" onclick="sel(this)">Just breathe</div><div class="cqo" onclick="sel(this)">Professional help</div></div></div>
     <div class="cq" data-q="reset"><div class="cq-lbl">Reset your day count to today?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Yes, reset</div><div class="cqo" onclick="sel(this)">Not yet</div></div></div>
     <div class="small">Your total interruptions and everything on your Memory Wall stay exactly where they are.</div>
@@ -828,6 +829,9 @@ const DEFAULT_STATE = {
   music:'', show:'', clip:'', pod:'',
   memories:[], checkins:[], checkinLog:[], relapses:[],
   mood:'', chatHistory:[], redMode:false,
+  // Every start date the day count has run from: { date, setOn, how }.
+  // S.startDate is only the current one; a reset used to erase the last.
+  startHistory:[],
   // Red flags: people and apps the user put a pause in front of. Counts
   // only — when a gate opens, whether they turned back or went ahead.
   flags:[],
@@ -837,7 +841,10 @@ const DEFAULT_STATE = {
   usage:{ firstOpen:'', days:[], redMode:0, timerStarts:0, timerDone:0,
           breathDone:0, tools:{}, contactTaps:0, crisisTaps:0,
           checkins:0, relapses:0, exports:0,
-          gateOpens:0, gateTurnedBack:0, gateWentThrough:0 }
+          gateOpens:0, gateTurnedBack:0, gateWentThrough:0,
+          // The same counts, by date. Days before dailyFrom were not
+          // counted by date, so they are unknown, not zero.
+          daily:{}, dailyFrom:'' }
 };
 let S = JSON.parse(JSON.stringify(DEFAULT_STATE));
 
@@ -921,6 +928,20 @@ async function loadPhotos(){
     }
   }
 }
+// Ask the browser not to clear RIA's storage when the phone runs low on space.
+// It can refuse, so Settings reports the actual answer. An installed app asks
+// at each launch until granted; a browser tab asks once, because some browsers
+// show a permission prompt.
+const PERSIST_ASKED_KEY = 'ria-persist-asked';
+async function requestPersistence(){
+  try {
+    const st = navigator.storage;
+    if(!st || !st.persist || !st.persisted || await st.persisted()) return;
+    if(!isStandalonePWA() && localStorage.getItem(PERSIST_ASKED_KEY)) return;
+    localStorage.setItem(PERSIST_ASKED_KEY, '1');
+    await st.persist();
+  } catch(e){ /* unavailable */ }
+}
 async function storageReadout(){
   const el = document.getElementById('s-storage');
   if(!el) return;
@@ -931,6 +952,13 @@ async function storageReadout(){
       if(est && est.usage) line += ' · about ' + Math.round(est.usage / 1024) + ' KB used on this device';
     }
   } catch(e){ /* estimate unavailable */ }
+  try {
+    if(navigator.storage && navigator.storage.persisted){
+      line += await navigator.storage.persisted()
+        ? ' · this browser has agreed not to clear it to free up space'
+        : ' · this browser may clear it if the phone runs low on space, so keep a backup';
+    }
+  } catch(e){ /* persistence state unavailable */ }
   el.textContent = line;
 }
 
@@ -942,7 +970,7 @@ async function storageReadout(){
 // is why this readout exists.
 //
 // BUMP SHELL_BUILD ON EVERY DEPLOY, alongside CACHE in sw.js.
-const SHELL_BUILD = '2026-11-05 · ria-v21';
+const SHELL_BUILD = '2026-12-23 · ria-v22';
 async function buildReadout(){
   const el = document.getElementById('s-build');
   if(!el) return;
@@ -971,11 +999,24 @@ async function buildReadout(){
 // Counters only. No content, no free text, no timestamps finer than a date.
 // Nothing here is transmitted; it exists so the user can see and export
 // their own history if they ever choose to.
-function ledger(){ if(!S.usage) S.usage = JSON.parse(JSON.stringify(DEFAULT_STATE.usage)); return S.usage; }
+function ledger(){
+  if(!S.usage) S.usage = JSON.parse(JSON.stringify(DEFAULT_STATE.usage));
+  if(!S.usage.daily || typeof S.usage.daily !== 'object') S.usage.daily = {};
+  if(!S.usage.dailyFrom) S.usage.dailyFrom = todayKey();
+  return S.usage;
+}
+function bumpDay(key, n, day){
+  const all = ledger().daily, d = day || todayKey();
+  const row = all[d] || (all[d] = {});
+  row[key] = Math.max(0, (row[key] || 0) + n);
+  if(!row[key]) delete row[key];
+  if(!Object.keys(row).length) delete all[d];
+}
 function bump(key, n){
   const u = ledger();
   if(typeof u[key] !== 'number') u[key] = 0;
   u[key] += (n || 1);
+  bumpDay(key, n || 1);
   saveState();
 }
 function bumpTool(name){
@@ -983,6 +1024,7 @@ function bumpTool(name){
   if(!u.tools || typeof u.tools !== 'object') u.tools = {};
   const k = String(name || '').slice(0, 40);
   u.tools[k] = (u.tools[k] || 0) + 1;
+  bumpDay('tool:' + k, 1);
   saveState();
 }
 function noteSession(){
@@ -1031,7 +1073,8 @@ function renderPattern(){
     if(e.urges) bits.push('Urges: ' + escapeHtml(e.urges));
     if(e.reachedOut) bits.push('Reached out: ' + escapeHtml(e.reachedOut));
     if(e.isolation) bits.push(escapeHtml(e.isolation));
-    if(e.signalToday && e.signalToday !== 'None of these') bits.push('Signal: ' + escapeHtml(e.signalToday));
+    const signs = signalsOf(e);
+    if(signs.length) bits.push((signs.length === 1 ? 'Signal: ' : 'Signals: ') + signs.map(escapeHtml).join(', '));
     const flag = relapseDates.includes(e.date) ? ' <span class="pat-flag">re-entry logged</span>' : '';
     return '<div class="pat-row"><div class="pat-date">' + escapeHtml(e.date) + flag + '</div>'
       + '<div class="pat-int">' + (isRated(e) ? (Number(e.intensity) + '/10') : '—') + '</div>'
@@ -1129,6 +1172,7 @@ function importBackup(input){
       for(const k in (data.photos || {})){
         try { const blob = dataUrlToBlob(data.photos[k]); await idbPut(k, blob); photoUrls[k] = URL.createObjectURL(blob); } catch(e){ /* skip */ }
       }
+      seedStartHistory();
       saveState();
       populate(); renderMemory(); renderCalendar(); renderPattern(); renderRelapseHistory(); renderRiskBanner(); renderCrisis();
       showFlash('Backup restored ✓');
@@ -1149,6 +1193,13 @@ function todayKey(){ return getLocalDateKey(); }
 function daysAgoToStartDate(daysAgo){ const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - Number(daysAgo || 0)); return getLocalDateKey(d); }
 function daysBetweenLocal(startDateStr){ if(!startDateStr) return 0; const parts = startDateStr.split('-').map(Number); if(parts.length !== 3) return 0; const [y,m,d] = parts; const start = new Date(y,m-1,d); const today = new Date(); start.setHours(0,0,0,0); today.setHours(0,0,0,0); return Math.max(0, Math.floor((today-start)/86400000)); }
 function getDaysClean(){ if(S.startDate) return daysBetweenLocal(S.startDate) + 1; return Number(S.days) || 0; }
+// Warning signs on a check-in, as a list. Entries before ria-v22 hold one
+// string (signalToday); later ones hold signalsToday: [] means the user said
+// none, null means the question was left blank.
+function signalsOf(e){
+  if(e && Array.isArray(e.signalsToday)) return e.signalsToday;
+  return e && e.signalToday && e.signalToday !== 'None of these' ? [e.signalToday] : [];
+}
 // A check-in carries a real intensity only if the user set one. null/undefined
 // means unrated and must never be coerced to 0 for display or plotting.
 function isRated(e){ return e && e.intensity !== null && e.intensity !== undefined && Number.isFinite(Number(e.intensity)); }
@@ -1167,6 +1218,17 @@ function migrateIntensity(){
   S.schemaVersion = 3;
   saveState();
   if(cleared) console.info('RIA: cleared ' + cleared + ' unverifiable intensity value(s) from before ' + INTENSITY_FIX_DATE);
+}
+// The one way to change the start date after setup, so none is ever lost.
+// how: 'first' | 'reset' (re-entry) | 'edit' (Settings — may be a correction).
+function setStartDate(date, how){
+  seedStartHistory();
+  if(date !== S.startDate) S.startHistory.push({ date, setOn: todayKey(), how });
+  S.startDate = date; S.days = daysBetweenLocal(date);
+}
+function seedStartHistory(){
+  if(!Array.isArray(S.startHistory)) S.startHistory = [];
+  if(!S.startHistory.length && S.startDate) S.startHistory.push({ date: S.startDate, setOn: todayKey(), how:'first' });
 }
 function calcSaved(){ return Math.round(((Number(S.bingeAmt)||0) * (Number(S.bingeFreq)||0) / 30) * getDaysClean()); }
 function migrateStartDate(){ if(!S.startDate && Number.isFinite(Number(S.days))){ S.startDate = daysAgoToStartDate(Number(S.days)||0); saveState(); } }
@@ -1390,6 +1452,8 @@ function quickLaunch(){ if(!S.name) S.name = val('inp-name') || 'Friend'; saveSt
 function launchApp(){
   migrateStartDate();
   migrateIntensity();
+  seedStartHistory(); saveState();
+  requestPersistence();
   document.getElementById('onboarding').classList.add('hidden');
   document.getElementById('nav').classList.remove('hidden');
   populate(); renderPattern(); go('home');
@@ -1579,8 +1643,7 @@ function saveSettings(){
   // negative, so clamp it to today.
   const picked = val('s-date');
   if(picked){
-    S.startDate = picked > todayKey() ? todayKey() : picked;
-    S.days = daysBetweenLocal(S.startDate);
+    setStartDate(picked > todayKey() ? todayKey() : picked, 'edit');
   }
   S.substance = val('s-sub'); S.cycle = parseInt(val('s-cycle') || '18', 10) || 18;
   S.region = val('s-region') || 'CA';
@@ -1679,6 +1742,14 @@ function sel(el){
   if(q === 'urges') syncIntensityVisibility(el.textContent.trim());
 }
 
+// Pick any number. "None of these" and a real sign cannot both be true.
+function selMulti(el){
+  const all = [...el.closest('.cq-opts').querySelectorAll('.cqo')];
+  const none = el.hasAttribute('data-none');
+  el.classList.toggle('sel');
+  all.forEach(o => { if(o !== el && (none || o.hasAttribute('data-none'))) o.classList.remove('sel'); });
+}
+
 // ─── URGE INTENSITY ───────────────────────────────────────────────
 // Rule §4.9: never record a number the user did not enter. Until 2026-09-07
 // this slider shipped at value="5" and wrote that number whether or not it was
@@ -1708,6 +1779,11 @@ function readAnswers(modalId){
   const out = {};
   document.querySelectorAll(`#${modalId} .cq`).forEach(cq => {
     const key = cq.getAttribute('data-q');
+    if(key && cq.hasAttribute('data-multi')){
+      const on = [...cq.querySelectorAll('.cqo.sel')];
+      out[key] = on.length ? on.filter(o => !o.hasAttribute('data-none')).map(o => o.textContent.trim()) : null;
+      return;
+    }
     const picked = cq.querySelector('.cqo.sel');
     if(key) out[key] = picked ? picked.textContent.trim() : '';
   });
@@ -1719,9 +1795,9 @@ function openCheckin(){
   const signals = S.triggers?.signals || [];
   if(wrap){
     wrap.innerHTML = signals.length
-      ? `<div class="cq" data-q="signalToday"><div class="cq-lbl">Any of your own warning signs today?</div><div class="cq-opts">${
-          signals.map(s => `<div class="cqo" onclick="sel(this)">${escapeHtml(s)}</div>`).join('')
-        }<div class="cqo" onclick="sel(this)">None of these</div></div></div>`
+      ? `<div class="cq" data-q="signalsToday" data-multi><div class="cq-lbl">Any of your own warning signs today? Pick all that fit.</div><div class="cq-opts">${
+          signals.map(s => `<div class="cqo" onclick="selMulti(this)">${escapeHtml(s)}</div>`).join('')
+        }<div class="cqo" data-none onclick="selMulti(this)">None of these</div></div></div>`
       : '';
   }
   document.querySelectorAll('#modal-checkin .cqo').forEach(o => o.classList.remove('sel'));
@@ -1793,7 +1869,10 @@ function getDriftScore(){
     if(fresh.isolation === 'Gone dark'){ score += 3; reasons.push('you logged "gone dark"'); }
     else if(fresh.isolation === 'Pulling back'){ score += 2; reasons.push('you logged "pulling back"'); }
     if(fresh.urges === 'Strong'){ score += 2; reasons.push('you logged strong urges'); }
-    if(fresh.signalToday && fresh.signalToday !== 'None of these'){ score += 2; reasons.push(`you flagged "${fresh.signalToday}" — one of your own drift signals`); }
+    // Several signs score the same as one: the weights were set when only one
+    // could be picked. All of them are quoted back.
+    const signs = signalsOf(fresh);
+    if(signs.length){ score += 2; reasons.push(`you flagged ${signs.map(x => `"${x}"`).join(', ')} — ${signs.length === 1 ? 'one of your own drift signals' : 'your own drift signals'}`); }
     if(isRated(fresh) && Number(fresh.intensity) >= 8){ score += 1; }
   }
   return { score, reasons };
@@ -1889,15 +1968,21 @@ function openRelapse(){
       '<div class="cqo" onclick="sel(this)">Not sure</div>';
   }
   document.querySelectorAll('#modal-relapse .cqo').forEach(o => o.classList.remove('sel'));
+  // Never pre-filled: a default date would read as the user's answer (§4.9).
+  const started = document.getElementById('relapse-started');
+  if(started){ started.value = ''; started.max = todayKey(); }
   document.getElementById('modal-relapse').classList.add('open');
 }
 function submitRelapse(){
   bump('relapses');
   const a = readAnswers('modal-relapse');
   a.date = todayKey();
+  // date is when it was logged. startedOn is the user's own guess, or null.
+  const started = val('relapse-started');
+  a.startedOn = started && started <= a.date ? started : null;
   S.relapses = S.relapses || [];
   S.relapses.push(a);
-  if(a.reset === 'Yes, reset'){ S.startDate = todayKey(); S.days = 0; }
+  if(a.reset === 'Yes, reset')setStartDate(todayKey(), 'reset');
   saveState();
   closeModal('modal-relapse');
   populate();
@@ -1910,7 +1995,7 @@ function renderRelapseHistory(){
   const items = (S.relapses || []).slice().reverse().slice(0, 5);
   if(!items.length){ wrap.innerHTML = ''; return; }
   wrap.innerHTML = `<div class="card"><div class="h3">What you've learned</div><div class="sub" style="margin-bottom:8px">Your own notes from previous re-entries. This is the data, not a scoreboard.</div>` +
-    items.map(r => `<div class="script-block"><div class="sb-label">${escapeHtml(r.date)}</div><div class="sb-txt">Missed signal: <strong>${escapeHtml(r.missedSignal || '—')}</strong> · First pull: ${escapeHtml(r.firstPull || '—')}</div></div>`).join('') +
+    items.map(r => `<div class="script-block"><div class="sb-label">${escapeHtml(r.date)}</div><div class="sb-txt">Missed signal: <strong>${escapeHtml(r.missedSignal || '—')}</strong> · First pull: ${escapeHtml(r.firstPull || '—')}${r.startedOn ? ' · Started around: ' + escapeHtml(r.startedOn) : ''}</div></div>`).join('') +
     `</div>`;
 }
 
@@ -2285,7 +2370,7 @@ function openGate(id){
   if(gate) stopGateTimer();
   const f = safeFlagId(id) ? findFlag(id) : null;
   gate = { id, flag:f, remaining: f ? f.pause : FLAG_DEFAULT_PAUSE, elapsed:0, last: Date.now(),
-           timer:null, resolved:false, counted:false };
+           timer:null, resolved:false, counted:false, day: todayKey() };
   // Count the open, never what happens outside the app afterwards.
   bump('gateOpens');
   if(f){ f.opens = (f.opens || 0) + 1; saveState(); }
@@ -2396,7 +2481,7 @@ function gateGoThrough(){
 function gateJustTesting(){
   if(!gate || gate.resolved) return;
   if(gate.counted){
-    const u = ledger(); u.gateOpens = Math.max(0, (u.gateOpens || 0) - 1);
+    const u = ledger(); u.gateOpens = Math.max(0, (u.gateOpens || 0) - 1); bumpDay('gateOpens', -1, gate.day);
     if(gate.flag) gate.flag.opens = Math.max(0, (gate.flag.opens || 0) - 1);
     gate.counted = false;
     saveState();

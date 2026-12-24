@@ -32,7 +32,7 @@ index-stable-v1.html       428 lines   rollback copy (= the pre-rebuild tag)
 index-broken-test.html    1396 lines   dead
 index-broken-test-2.html  1094 lines   dead
 sw.js                      123 lines   service worker, cache "ria-v15", network-first navigations
-smoke.js                              Playwright suite, 146 assertions
+smoke.js                              Playwright suite, 180 assertions
 CHANGES.md                  45 lines   narrative changelog for the 2026-09-05 build — stale
 manifest.json               26 lines   PWA manifest
 _redirects                   1 line    inert on GitHub Pages — see §1
@@ -51,7 +51,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 **Onboarding:** 5-step wizard (`ob0`–`ob4`) with progress dots, back nav, per-step validation, and a summary card built from entered data.
 
-**State keys:** `name, days, startDate, cycle, substance, region, tone, customCrisis, contacts[], triggers{emotional,situational,signals}, affirmation, loss, clean, bingeAmt, bingeFreq, music, show, clip, pod, memories[], checkins[], checkinLog[], relapses[], mood, chatHistory[], redMode, schemaVersion, usage{}`
+**State keys:** `name, days, startDate, cycle, substance, region, tone, customCrisis, contacts[], triggers{emotional,situational,signals}, affirmation, loss, clean, bingeAmt, bingeFreq, music, show, clip, pod, memories[], checkins[], checkinLog[], relapses[], mood, chatHistory[], redMode, startHistory[], schemaVersion, usage{}`
 
 **Implemented:** onboarding wizard + validation; state persistence with `deepMerge` migration; clean-time math off `startDate`; region-scoped crisis resources; drift-weighted risk banner; red mode with tone-varied copy; support contact actions (real `tel:`/`sms:`); 10-minute delay timer; animated 4-4-6 breathing ring; accordion tool cards; My People + Pets photo grid backed by IndexedDB; persisted daily check-in; persisted post-relapse re-entry; affirmation carousel; canned-response matcher with crisis interception; light/dark theming; flash toasts.
 
@@ -82,11 +82,21 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 *Not built:* native interception (Android `CallRedirectionService` / app-launch detection), iPhone support (Shortcuts automations open Safari, which has separate storage from the home-screen app — untested and expected not to work), editing a flag's reason.
 
+**Added 2026-12-23 — groundwork for the look-back report (`ria-v22`).** Captures what a monthly/quarterly/yearly report needs; the report itself is **not built**.
+
+- *Dated counts:* `usage.daily[date]` holds the same counters per day (tool opens as `tool:<name>`). `usage.dailyFrom` is the day dated counting began. **Days before it are unknown, never zero.** Totals are unchanged.
+- *Start dates:* `startHistory[]` of `{date, setOn, how}`, `how` = `first | reset | edit`. An `edit` may be a typo correction, so do not read it as a relapse. All changes after setup go through `setStartDate()`.
+- *Warning signs:* a check-in stores `signalsToday` (list; `[]` = said none, `null` = left blank). Older entries keep the string `signalToday`. Read both through `signalsOf()`. Several signs add the same +2 to drift as one.
+- *Re-entry:* `startedOn` is the user's optional guess at the day the relapse began, else `null`. `date` is still the day it was logged. Never pre-filled (§4.9).
+- *Persistent storage:* requested at launch; a browser tab asks once, an installed app until granted. Settings reports the browser's actual answer. **Not verified on a phone.**
+
+*Decided for the report:* on-device view only, no saved copy in the first version. Re-entries sit behind a tap in every view, including chart marks and the existing "Your pattern" and "What you've learned" cards.
+
 **Added 2026-09-07 (`5f9e23c`) — build readout in Settings.** Reports `SHELL_BUILD` (identifies `index.html`), the Cache Storage keys (identifies what the worker is serving), and the worker's own state — including "update ready — close and reopen the app", the one actionable case. When shell and cache disagree the device is mid-update or stuck. **Confirmed showing `ria-v15` on the author's Android device.**
 
 **Verified 2026-09-06:** zero `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `navigator.geolocation` in `index.html` — asserted on every suite run, so it still holds. The only outbound URLs are four meeting links. The "everything stays on device" claim **holds in code today.**
 
-**Test coverage:** `smoke.js` — Playwright, **146 assertions**, all passing (Linux container, 2026-10-20; last confirmed on the author's Mac at 93, 2026-09-07).
+**Test coverage:** `smoke.js` — Playwright, **180 assertions**, all passing (Linux container, 2026-12-23; last confirmed on the author's Mac at 93, 2026-09-07).
 
 ```bash
 npm install playwright && npx playwright install chromium

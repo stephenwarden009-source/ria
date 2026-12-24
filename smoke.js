@@ -553,6 +553,114 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   check('ledger holds no red-flag names or reasons', !/Mike|Instagram|using|2am/.test(ledgerFlags), ledgerFlags.slice(0, 150));
   await gctx.close();
 
+  // ── Report groundwork (ria-v22): dated counts, start-date history, several
+  // warning signs, relapse start, persistent storage. Driven through the UI.
+  const hctx = await browser.newContext({ viewport:{width:430,height:900} });
+  const hp = await hctx.newPage();
+  hp.on('pageerror', e => errors.push('v22: ' + e.message));
+  await hp.addInitScript(() => {
+    window.__persistCalls = 0; window.__persisted = false;
+    Object.defineProperty(navigator, 'storage', { configurable:true, value:{
+      persisted: async () => window.__persisted,
+      persist: async () => { window.__persistCalls++; return window.__persisted; },
+      estimate: async () => ({ usage: 2048 })
+    }});
+  });
+  await hp.clock.install({ time: new Date(2026, 11, 20, 23, 50) });
+  await hp.goto(URL);
+  // An existing v21 user: old single-sign entry, totals with no dates.
+  await hp.evaluate(() => localStorage.setItem('ria3', JSON.stringify({
+    name:'Pat', startDate:'2026-12-01', days:19, cycle:0, schemaVersion:3,
+    triggers:{ emotional:[], situational:[], signals:['Going quiet','Cancelling plans','Irritability'] },
+    checkins:['2026-12-19'], checkinLog:[{ date:'2026-12-19', urges:'Some', reachedOut:'Yes', isolation:'Connected', intensity:4, signalToday:'Going quiet' }],
+    relapses:[], usage:{ firstOpen:'2026-09-05', days:['2026-12-19'], redMode:3, timerStarts:5, tools:{}, checkins:1 }
+  })));
+  await hp.goto('about:blank'); await hp.goto(URL);
+  await hp.waitForTimeout(100);
+  const st = () => hp.evaluate(() => JSON.parse(localStorage.getItem('ria3')));
+  let h = await st();
+  check('upgrade keeps old totals', h.usage.timerStarts === 5 && h.usage.redMode === 3, JSON.stringify(h.usage));
+  check('upgrade invents no dated counts', Object.keys(h.usage.daily).length === 0 && h.usage.dailyFrom === '2026-12-20', JSON.stringify(h.usage));
+  check('upgrade records the current start date', JSON.stringify(h.startHistory.map(x => [x.date, x.how])) === '[["2026-12-01","first"]]', JSON.stringify(h.startHistory));
+  check('old single-sign entry still shown', (await hp.textContent('#pattern-view')).includes('Signal: Going quiet'));
+  check('old single-sign entry still reaches the banner', (await hp.textContent('#risk-banner')).includes('Going quiet'));
+
+  const sign = n => `#modal-checkin .cq[data-q="signalsToday"] .cqo:text-is("${n}")`;
+  await hp.click('text=✓ Check in today');
+  await hp.click(sign('None of these')); await hp.click(sign('Going quiet')); await hp.click(sign('Irritability'));
+  await hp.click('#modal-checkin .btn2');
+  h = await st();
+  check('several warning signs are stored', JSON.stringify(h.checkinLog[1].signalsToday) === '["Going quiet","Irritability"]', JSON.stringify(h.checkinLog[1]));
+  check('several warning signs are shown back', (await hp.textContent('#pattern-view')).includes('Signals: Going quiet, Irritability'));
+  const multi = await hp.evaluate(() => { const r = getDriftScore(); const e = lastCheckin(), keep = e.signalsToday; e.signalsToday = ['Irritability']; const one = getDriftScore().score; e.signalsToday = keep; return { r, one }; });
+  check('several signs score the same as one', multi.r.score === multi.one, JSON.stringify(multi));
+  check('every flagged sign is quoted in the reasons', multi.r.reasons.some(x => x.includes('Going quiet') && x.includes('Irritability')), JSON.stringify(multi.r.reasons));
+  await hp.click('text=✓ Check in today');
+  check('signs start unselected each time', (await hp.locator('#modal-checkin .cqo.sel').count()) === 0);
+  await hp.click(sign('Going quiet')); await hp.click(sign('None of these'));
+  await hp.click('#modal-checkin .btn2');
+  check('"None of these" clears signs and stores an empty list', JSON.stringify((await st()).checkinLog[1].signalsToday) === '[]');
+  await hp.click('text=✓ Check in today'); await hp.click('#modal-checkin .btn2');
+  check('an unanswered sign question is null, not none', (await st()).checkinLog[1].signalsToday === null);
+
+  // Counts land on the day they happened, and testing a shortcut un-counts
+  // the day it was opened even if midnight passes in between.
+  await hp.evaluate(() => { startBuy10(); stopBuy10(); bumpTool('Breathing'); openGate('nosuchflag1'); });
+  await hp.clock.setFixedTime(new Date(2026, 11, 21, 0, 10));
+  await hp.click('#gate-testlink');
+  await hp.evaluate(() => { startBuy10(); stopBuy10(); });
+  h = await st();
+  check('counts are kept per day', h.usage.daily['2026-12-20'].timerStarts === 1 && h.usage.daily['2026-12-21'].timerStarts === 1 && h.usage.timerStarts === 7, JSON.stringify(h.usage));
+  check('tool opens are kept per day', h.usage.daily['2026-12-20']['tool:Breathing'] === 1);
+  check('a tested shortcut leaves no dated count', !('gateOpens' in h.usage.daily['2026-12-20']) && !('gateOpens' in h.usage.daily['2026-12-21']), JSON.stringify(h.usage.daily));
+  check('dated counts hold nothing the user wrote', !/Pat|quiet|Irritability/.test(JSON.stringify(h.usage)));
+
+  // Re-entry: start day is optional, never pre-filled, never in the future.
+  await hp.click('#nav-support'); await hp.click('text=Open re-entry');
+  check('relapse start is not pre-filled', (await hp.inputValue('#relapse-started')) === '');
+  await hp.fill('#relapse-started', '2027-01-05'); await hp.dispatchEvent('#relapse-started', 'change');
+  check('a future relapse start is cleared', (await hp.inputValue('#relapse-started')) === '');
+  await hp.fill('#relapse-started', '2026-12-17');
+  await hp.click('#modal-relapse .cq[data-q="reset"] .cqo:text-is("Yes, reset")');
+  await hp.click('#modal-relapse .btn2');
+  h = await st();
+  check('relapse keeps logged date and start date apart', h.relapses[0].date === '2026-12-21' && h.relapses[0].startedOn === '2026-12-17', JSON.stringify(h.relapses));
+  check('a reset keeps the earlier start date', JSON.stringify(h.startHistory.map(x => [x.date, x.how])) === '[["2026-12-01","first"],["2026-12-21","reset"]]' && h.startDate === '2026-12-21', JSON.stringify(h.startHistory));
+  check('day count is 1 after the reset', (await hp.evaluate(() => getDaysClean())) === 1);
+  await hp.click('text=Open re-entry'); await hp.click('#modal-relapse .btn2');
+  check('a blank relapse start is stored as null', (await st()).relapses[1].startedOn === null);
+
+  // Settings: saving with the date untouched adds nothing; changing it does.
+  await hp.evaluate(() => openSettings()); await hp.waitForTimeout(100);
+  check('Settings says storage may be cleared when not protected', (await hp.textContent('#s-storage')).includes('may clear it'), await hp.textContent('#s-storage'));
+  await hp.evaluate(() => saveSettings());
+  check('saving Settings unchanged adds no start date', (await st()).startHistory.length === 2);
+  await hp.evaluate(() => openSettings()); await hp.fill('#s-date', '2026-12-18'); await hp.evaluate(() => saveSettings());
+  h = await st();
+  check('an edited start date is recorded as an edit', h.startHistory.length === 3 && h.startHistory[2].date === '2026-12-18' && h.startHistory[2].how === 'edit', JSON.stringify(h.startHistory));
+  await hp.evaluate(() => { window.__persisted = true; openSettings(); }); await hp.waitForTimeout(100);
+  check('Settings says so when storage is protected', (await hp.textContent('#s-storage')).includes('agreed not to clear'));
+
+  // A tab asks once; an installed app keeps asking until granted.
+  check('storage protection requested on first launch', (await hp.evaluate(() => localStorage.getItem('ria-persist-asked'))) === '1');
+  await hp.goto('about:blank'); await hp.goto(URL); await hp.waitForTimeout(100);
+  check('a browser tab is not asked twice', (await hp.evaluate(() => window.__persistCalls)) === 0);
+  check('an installed app asks again if refused', (await hp.evaluate(async () => { window.isStandalonePWA = () => true; await requestPersistence(); return window.__persistCalls; })) === 1);
+
+  // Backup round trip carries the new fields; a pre-v22 backup still restores.
+  const file = await hp.evaluate(async () => JSON.stringify(await buildBackup()));
+  const kept = await st();
+  const restore = async body => { await hp.setInputFiles('#s-restore', { name:'b.json', mimeType:'application/json', buffer: Buffer.from(body) }); await hp.waitForTimeout(200); };
+  await hp.evaluate(() => { S.startHistory = []; S.usage.daily = {}; S.relapses = []; saveState(); });
+  await restore(file);
+  h = await st();
+  check('backup round trip keeps the new fields', JSON.stringify([h.startHistory, h.usage.daily, h.relapses]) === JSON.stringify([kept.startHistory, kept.usage.daily, kept.relapses]));
+  await restore(JSON.stringify({ kind:'ria-backup', state:{ name:'Pat', startDate:'2026-10-01', schemaVersion:3, checkinLog:[], relapses:[], usage:{ timerStarts:2 } } }));
+  h = await st();
+  check('a pre-v22 backup restores and records its start date', h.startHistory.length === 1 && h.startHistory[0].date === '2026-10-01' && h.usage.timerStarts === 2, JSON.stringify(h.startHistory));
+  await hctx.close();
+  check('shell build and worker cache name match', (fs.readFileSync(TARGET, 'utf8').match(/SHELL_BUILD = '[^']*(ria-v\d+)'/) || [])[1] === (fs.readFileSync(path.join(path.dirname(TARGET), 'sw.js'), 'utf8').match(/const CACHE = '([^']+)'/) || [])[1]);
+
   // ── Service worker strategy, checked at the source level.
   // Playwright over file:// cannot register a service worker, so these are
   // static assertions, not behavioural ones. They exist to stop a future edit
