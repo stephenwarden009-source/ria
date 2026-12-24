@@ -299,12 +299,37 @@ input[type=range]{padding:0;background:transparent;border:none}
 @keyframes redPulse{0%,100%{transform:scale(1); box-shadow:0 0 0 0 rgba(248,113,113,.18)}50%{transform:scale(1.01); box-shadow:0 0 0 10px rgba(248,113,113,0)}}
 .pat-chart{width:100%;height:auto;margin:12px 0 6px;display:block}
 .pat-list{margin-top:8px;max-height:340px;overflow-y:auto}
-.pat-row{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)}
+.pat-row{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--border)}
 .pat-date{font-size:12px;opacity:.75;white-space:nowrap}
 .pat-int{font-size:12px;font-weight:600;white-space:nowrap}
 .pat-bits{font-size:12px;opacity:.85}
 .pat-flag{font-size:10px;color:var(--amber);white-space:nowrap}
 #risk-floor{margin:-2px 0 12px;opacity:.75;line-height:1.45}
+.lb-seg{display:flex;gap:8px;margin:12px 0}
+.lb-seg button,.lb-nav button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font-size:14px}
+.lb-seg button{flex:1}
+.lb-seg button[aria-pressed="true"]{background:rgba(45,212,191,.14);border-color:var(--teal);color:var(--teal2)}
+.lb-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lb-nav button:disabled{opacity:.3;cursor:default}
+.lb-sec{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.lb-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.9}
+.lb-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.lb-day{height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;border:1px solid transparent}
+.lb-bars{display:flex;gap:4px;height:120px;margin-top:8px}
+.lb-bar{flex:1;display:flex;flex-direction:column}
+.lb-bar i{height:16px;font-style:normal;font-size:11px;text-align:center}
+.lb-bar div{flex:1;display:flex;flex-direction:column}
+.lb-bar span{box-sizing:border-box;border:1px solid transparent}
+.lb-none{background:rgba(132,169,140,.28)}
+.lb-some{background:var(--sage);color:var(--bg)}
+.lb-strong{background:var(--amber);color:var(--bg)}
+.lb-blank{background:repeating-linear-gradient(135deg, transparent 0 3px, var(--muted) 3px 4px);border-color:var(--muted) !important}
+.lb-day.lb-blank{background:repeating-linear-gradient(135deg, var(--panel) 0 6px, var(--panel2) 6px 9px)}
+.lb-gap{border:1px dashed var(--muted) !important}
+.lb-re{outline:2px solid var(--text);outline-offset:1px}
+.lb-key{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:11px;color:var(--muted)}
+.lb-key b{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.lb-tap{display:block;width:100%;text-align:left;background:none;color:var(--text);padding:4px 0;font-size:13px;line-height:1.5;font-weight:600}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;font-weight:600}
 </style>
 </head>
@@ -518,6 +543,7 @@ input[type=range]{padding:0;background:transparent;border:none}
     <div id="contacts-list"></div>
     <div class="meeting-item"><div class="h3">Meetings & online rooms</div><a class="meeting-link" href="https://ca-online.org" target="_blank" rel="noopener">Cocaine Anonymous online ↗</a><a class="meeting-link" href="https://www.aa.org/meeting-guide-app" target="_blank" rel="noopener">Alcoholics Anonymous meeting guide ↗</a><a class="meeting-link" href="https://na.org/meetingsearch/" target="_blank" rel="noopener">Narcotics Anonymous meeting search ↗</a><a class="meeting-link" href="https://www.intherooms.com" target="_blank" rel="noopener">In The Rooms ↗</a></div>
     <div class="tool-card"><h4>🔄 Re-entry after a relapse</h4><p>You're not starting over. Map what happened so next time we catch it earlier.</p><button class="btn3" onclick="openRelapse()">Open re-entry</button></div>
+    <div id="lookback"></div>
     <div id="pattern-view"></div>
     <div id="relapse-history"></div>
   </div>
@@ -666,7 +692,7 @@ input[type=range]{padding:0;background:transparent;border:none}
   <!-- ══════════════════ DAILY CHECK-IN ══════════════════ -->
   <div class="modal-wrap" id="modal-checkin"><div class="modal">
     <div class="h2">Daily Check-In</div>
-    <div class="sub" style="margin-bottom:16px">Honest answers keep you ahead of the drift.</div>
+    <div class="sub" id="checkin-sub" style="margin-bottom:16px">Honest answers keep you ahead of the drift.</div>
     <div class="cq" data-q="urges"><div class="cq-lbl">Urges today?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">None</div><div class="cqo" onclick="sel(this)">Some</div><div class="cqo" onclick="sel(this)">Strong</div></div></div>
     <div class="cq" data-q="reachedOut"><div class="cq-lbl">Reached out to anyone?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Yes</div><div class="cqo" onclick="sel(this)">No</div></div></div>
     <div class="cq" data-q="isolation"><div class="cq-lbl">Isolation level?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Connected</div><div class="cqo" onclick="sel(this)">Pulling back</div><div class="cqo" onclick="sel(this)">Gone dark</div></div></div>
@@ -676,8 +702,8 @@ input[type=range]{padding:0;background:transparent;border:none}
       <input type="range" id="checkin-intensity" min="1" max="10" value="5" step="1" oninput="markIntensity(this.value)">
       <div class="small" id="int-hint">Drag to rate it. Leave it alone if you'd rather not — a blank is honest, a guess isn't.</div>
     </div>
-    <button class="btn2" onclick="submitCheckin()">Log today</button>
-    <div class="close" onclick="closeModal('modal-checkin')">Skip today</div>
+    <button class="btn2" id="checkin-save" onclick="submitCheckin()">Log today</button>
+    <div class="close" id="checkin-close" onclick="closeModal('modal-checkin')">Skip today</div>
   </div></div>
 
   <!-- ══════════════════ POST-RELAPSE RE-ENTRY ══════════════════ -->
@@ -970,7 +996,7 @@ async function storageReadout(){
 // is why this readout exists.
 //
 // BUMP SHELL_BUILD ON EVERY DEPLOY, alongside CACHE in sw.js.
-const SHELL_BUILD = '2026-12-23 · ria-v22';
+const SHELL_BUILD = '2026-12-23 · ria-v23';
 async function buildReadout(){
   const el = document.getElementById('s-build');
   if(!el) return;
@@ -1040,6 +1066,7 @@ function noteSession(){
 // ─── YOUR PATTERN (the user's own data, shown back to them) ───────
 // Observation, not evaluation. No scores, no grades, no streak language.
 function renderPattern(){
+  renderLookback();
   const wrap = document.getElementById('pattern-view');
   if(!wrap) return;
   const log = (S.checkinLog || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
@@ -1047,7 +1074,7 @@ function renderPattern(){
     wrap.innerHTML = '<div class="card"><div class="h3">Your pattern</div><div class="sub">Once you have a few check-ins, they show up here — what you said, and how the intensity moved over time.</div></div>';
     return;
   }
-  const relapseDates = (S.relapses || []).map(r => r && r.date).filter(Boolean);
+  const relapseDates = reentryShown ? (S.relapses || []).map(r => r && r.date).filter(Boolean) : [];
   const W = 320, H = 90, PAD = 6;
   const recent = log.slice(-90);
   const n = recent.length;
@@ -1081,14 +1108,169 @@ function renderPattern(){
       + '<div class="pat-bits">' + (bits.join(' · ') || '—') + '</div></div>';
   }).join('');
   wrap.innerHTML = '<div class="card"><div class="h3">Your pattern</div>'
-    + '<div class="sub">Your own check-ins. Urge intensity over your last ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + '; dashed lines mark days you logged a re-entry.'
+    + '<div class="sub">Your own check-ins. Urge intensity over your last ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + (reentryShown ? '; dashed lines mark days you logged a re-entry.' : '.')
     + (unrated ? ' ' + unrated + ' entr' + (unrated === 1 ? 'y is' : 'ies are') + ' unrated — the line breaks there rather than guessing.' : '')
     + '</div>'
     + '<svg class="pat-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Urge intensity over time">'
-    + '<line x1="' + PAD + '" y1="' + (H - PAD) + '" x2="' + (W - PAD) + '" y2="' + (H - PAD) + '" stroke="var(--line)" stroke-width="1"/>'
+    + '<line x1="' + PAD + '" y1="' + (H - PAD) + '" x2="' + (W - PAD) + '" y2="' + (H - PAD) + '" stroke="var(--border)" stroke-width="1"/>'
     + marks + lines
     + '<g fill="var(--sage)">' + dots + '</g></svg>'
     + '<div class="pat-list">' + rows + '</div></div>';
+}
+
+// ─── LOOK BACK (month and quarter) ────────────────────────────────
+// Worked out from the check-ins each time it is drawn; nothing is stored.
+// People skip check-ins when things go badly, so a bad month can look calm.
+// Every count therefore shows what it is out of, and blank days stay visible.
+// No averages, scores, grades or "better/worse" (rules §4.5, §4.9, §4.10).
+const LB_MIN = { m:10, q:30 };   // check-ins needed in both periods to compare
+const lb = { view:'m', off:0 };
+let reentryShown = false;        // never saved; closes when the user leaves
+
+function hideReentries(){ if(reentryShown){ reentryShown = false; renderRelapseHistory(); } }
+function toggleReentries(){
+  reentryShown = !reentryShown; renderRelapseHistory();
+  const b = document.getElementById('lb-reentry'); if(b) b.focus({ preventScroll:true });
+}
+function lbView(v){ lb.view = v; lb.off = 0; renderLookback(); }
+function lbMove(n){ lb.off += n; renderLookback(); }
+
+function dateFromKey(k){ const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
+function shiftKey(k, n){ const d = dateFromKey(k); d.setDate(d.getDate() + n); return getLocalDateKey(d); }
+function dayLabel(k){ return dateFromKey(k).toLocaleDateString('en-CA', { month:'short', day:'numeric' }); }
+function lbPeriod(view, off){
+  const now = new Date(), step = view === 'q' ? 3 : 1;
+  const first = view === 'q' ? Math.floor(now.getMonth() / 3) * 3 : now.getMonth();
+  const a = new Date(now.getFullYear(), first + off * step, 1);
+  const z = new Date(a.getFullYear(), a.getMonth() + step, 0);
+  const mon = d => d.toLocaleDateString('en-CA', { month:'long' });
+  return { from: getLocalDateKey(a), to: getLocalDateKey(z),
+           name: (view === 'q' ? mon(a) + ' to ' + mon(z) : mon(a)) + ' ' + a.getFullYear() };
+}
+function lbLog(){ const by = {}; (S.checkinLog || []).forEach(e => { if(e && e.date) by[e.date] = e; }); return by; }
+// The first day there is anything to report. Days before it are not gaps.
+function lbFirstDay(){
+  return [S.usage && S.usage.firstOpen, ...(S.checkins || []), ...(S.checkinLog || []).map(e => e && e.date)]
+    .filter(Boolean).sort()[0] || todayKey();
+}
+// '' = outside use (future, before RIA, or today with nothing logged yet).
+function lbDay(k, by, first){
+  const e = by[k];
+  if(e) return { None:'none', Some:'some', Strong:'strong' }[e.urges] || 'blank';
+  if((S.checkins || []).includes(k)) return 'blank';
+  return k < first || k >= todayKey() ? '' : 'gap';
+}
+function lbSum(from, to){
+  const by = lbLog(), first = lbFirstDay();
+  const o = { days:0, logged:0, urges:0, strong:0, reach:0, reached:0, iso:0, pulled:0, signs:{}, single:false };
+  for(let k = from; k <= to; k = shiftKey(k, 1)){
+    const c = lbDay(k, by, first), e = by[k];
+    if(!c) continue;
+    o.days++;
+    if(c !== 'gap') o.logged++;
+    if(!e) continue;
+    if(e.urges){ o.urges++; if(e.urges === 'Strong') o.strong++; }
+    if(e.reachedOut){ o.reach++; if(e.reachedOut === 'Yes') o.reached++; }
+    if(e.isolation){ o.iso++; if(e.isolation !== 'Connected') o.pulled++; }
+    signalsOf(e).forEach(x => { o.signs[x] = (o.signs[x] || 0) + 1; });
+    if(e.signalToday) o.single = true;
+  }
+  return o;
+}
+// A re-entry sits on the day the user says it started, else the day logged.
+function lbReentries(from, to){
+  return (S.relapses || []).filter(r => r && r.date).map(r => ({ on: r.startedOn || r.date, guess: !!r.startedOn }))
+    .filter(r => r.on >= from && r.on <= to).sort((a, b) => a.on < b.on ? -1 : 1);
+}
+const LB_WORDS = { none:'no urges', some:'some urges', strong:'strong urges', blank:'checked in, urges not answered', gap:'no check-in' };
+function lbCalendar(p, marks){
+  const by = lbLog(), first = lbFirstDay();
+  let h = ['M','T','W','T','F','S','S'].map(x => `<div class="cal-lbl">${x}</div>`).join('');
+  h += '<div></div>'.repeat((dateFromKey(p.from).getDay() + 6) % 7);
+  for(let k = p.from; k <= p.to; k = shiftKey(k, 1)){
+    const c = lbDay(k, by, first), re = marks.includes(k);
+    h += `<div class="lb-day${c ? ' lb-' + c : ''}${re ? ' lb-re' : ''}" role="img" aria-label="${dayLabel(k)}${c ? ': ' + LB_WORDS[c] : ''}${re ? ', re-entry' : ''}">${dateFromKey(k).getDate()}</div>`;
+  }
+  return `<div class="lb-cal">${h}</div>`;
+}
+function lbWeeks(p, marks){
+  const by = lbLog(), first = lbFirstDay();
+  let h = '';
+  for(let a = p.from; a <= p.to; a = shiftKey(a, 7)){
+    const n = { gap:0, blank:0, strong:0, some:0, none:0 };
+    let re = false;
+    for(let i = 0; i < 7; i++){
+      const k = shiftKey(a, i); if(k > p.to) break;
+      const c = lbDay(k, by, first); if(c) n[c]++;
+      if(marks.includes(k)) re = true;
+    }
+    const pad = 7 - Object.values(n).reduce((x, y) => x + y, 0);
+    const words = Object.keys(n).filter(c => n[c]).map(c => n[c] + ' ' + LB_WORDS[c]).join(', ') || 'nothing to show';
+    h += `<div class="lb-bar" role="img" aria-label="Week from ${dayLabel(a)}: ${words}${re ? ', re-entry' : ''}"><i>${re ? 'R' : ''}</i><div>`
+      + (pad ? `<span style="flex:${pad}"></span>` : '')
+      + Object.keys(n).filter(c => n[c]).map(c => `<span class="lb-${c}" style="flex:${n[c]}"></span>`).join('') + '</div></div>';
+  }
+  return `<div class="lb-bars">${h}</div><div class="lb-row small"><span>${dayLabel(p.from)}</span><span>each bar is a week</span><span>${dayLabel(p.to)}</span></div>`;
+}
+// Dated counts began on usage.dailyFrom. Before that is unknown, not zero.
+function lbUsed(p){
+  const u = ledger(), t = {};
+  if(p.to < u.dailyFrom) return `<div class="sub">Not counted by day until ${dayLabel(u.dailyFrom)}.</div>`;
+  Object.keys(u.daily).filter(k => k >= p.from && k <= p.to).forEach(k => Object.keys(u.daily[k]).forEach(x => {
+    const key = x.startsWith('tool:') ? 'tool' : x; t[key] = (t[key] || 0) + u.daily[k][x];
+  }));
+  const rows = [['Started the 10-minute timer', t.timerStarts], ['Finished a breathing exercise', t.breathDone], ['Opened a tool', t.tool],
+                ['Tapped to reach a contact', t.contactTaps], ['Tapped a crisis line', t.crisisTaps]].filter(x => x[1]);
+  return (rows.map(x => lbRow(x[0], x[1] + (x[1] === 1 ? ' time' : ' times'))).join('') || '<div class="sub">Nothing counted.</div>')
+    + ((t.contactTaps || t.crisisTaps) ? '<div class="small">Taps only. RIA can\'t tell whether a call or text went out.</div>' : '')
+    + (p.from < u.dailyFrom ? `<div class="small">Counted since ${dayLabel(u.dailyFrom)}.</div>` : '');
+}
+function lbRow(a, b){ return `<div class="lb-row"><span>${escapeHtml(a)}</span><span>${escapeHtml(b)}</span></div>`; }
+function lbReentryList(p){
+  const list = lbReentries(p.from, p.to);
+  if(!list.length) return '<div class="sub">None logged in this period.</div>';
+  return list.map(r => {
+    const w = lbSum(shiftKey(r.on, -7), shiftKey(r.on, -1)), signs = Object.keys(w.signs);
+    return `<div class="script-block"><div class="sb-label">${dayLabel(r.on)} · ${r.guess ? 'around when you said it started' : 'the day you logged it'}</div><div class="sb-txt">The 7 days before: `
+      + (w.days ? `checked in ${w.logged} of ${w.days}` + (w.urges ? ` · strong urges ${w.strong} of ${w.urges}` : '') + (w.reach ? ` · reached out ${w.reached} of ${w.reach}` : '')
+        + (signs.length ? ' · signs: ' + signs.map(escapeHtml).join(', ') : '') : 'before you started using RIA') + '</div></div>';
+  }).join('');
+}
+function renderLookback(){
+  const wrap = document.getElementById('lookback');
+  if(!wrap) return;
+  // The same line whether or not there are any, so the line gives nothing away.
+  const tap = `<button class="lb-tap" id="lb-reentry" aria-expanded="${reentryShown}" onclick="toggleReentries()">Re-entries, and the days before them: tap to ${reentryShown ? 'hide' : 'show'}</button>`;
+  const head = '<div class="card"><div class="h3">Look back</div>';
+  const p = lbPeriod(lb.view, lb.off), first = lbFirstDay();
+  const marks = reentryShown ? lbReentries(p.from, p.to).map(r => r.on) : [];
+  const o = lbSum(p.from, p.to), prev = lbPeriod(lb.view, lb.off - 1), q = lbSum(prev.from, prev.to), min = LB_MIN[lb.view];
+  const signs = Object.keys(o.signs).sort((a, b) => o.signs[b] - o.signs[a] || (a < b ? -1 : 1));
+  const told = [];
+  if(o.urges) told.push(lbRow('Strong urges', `${o.strong} of ${o.urges}`));
+  if(o.reach) told.push(lbRow('Reached out', `${o.reached} of ${o.reach}`));
+  if(o.iso) told.push(lbRow('Pulling back or gone dark', `${o.pulled} of ${o.iso}`));
+  let comp = '';
+  if(q.logged){
+    const was = [q.urges && `strong urges ${q.strong} of ${q.urges}`, q.reach && `reached out ${q.reached} of ${q.reach}`, q.iso && `pulling back or gone dark ${q.pulled} of ${q.iso}`].filter(Boolean);
+    comp = o.logged >= min && q.logged >= min
+      ? (was.length ? `${prev.name}: ${was.join(', ')}. Checked in ${q.logged} of ${q.days} days.` : '')
+      : `Comparing with ${prev.name} needs at least ${min} check-ins in each.`;
+  }
+  wrap.innerHTML = head
+    + `<div class="lb-seg"><button aria-pressed="${lb.view === 'm'}" onclick="lbView('m')">Month</button><button aria-pressed="${lb.view === 'q'}" onclick="lbView('q')">Quarter</button></div>`
+    + `<div class="lb-nav"><button aria-label="Earlier" ${p.from <= first ? 'disabled' : ''} onclick="lbMove(-1)">‹</button><div class="h3" id="lb-name" style="text-align:center">${p.name}</div><button aria-label="Later" ${lb.off >= 0 ? 'disabled' : ''} onclick="lbMove(1)">›</button></div>`
+    + `<div class="sub" id="lb-cover" style="margin-top:8px">${o.logged ? `You checked in on ${o.logged} of ${o.days} day${o.days === 1 ? '' : 's'}${lb.off === 0 ? ' so far' : ''}. This only describes the days you checked in.` : 'No check-ins in this period.'}</div>`
+    + `<div class="lb-sec"><div class="h3">Urges</div>${lb.view === 'm' ? lbCalendar(p, marks) : lbWeeks(p, marks)}`
+    + '<div class="lb-key">' + [['none','None'],['some','Some'],['strong','Strong'],['blank','Not answered'],['gap','No check-in']].map(x => `<span><b class="lb-${x[0]}"></b>${x[1]}</span>`).join('')
+    + (marks.length ? `<span>${lb.view === 'm' ? 'Outlined' : 'R'} = re-entry</span>` : '') + '</div></div>'
+    + (told.length ? `<div class="lb-sec"><div class="h3">What you said</div><div class="small">Out of the days you answered each question.</div>${told.join('')}${comp ? `<div class="small" id="lb-comp" style="margin-top:6px">${escapeHtml(comp)}</div>` : ''}</div>` : '')
+    + `<div class="lb-sec"><div class="h3">Your warning signs</div>`
+    + (signs.length ? signs.map(x => lbRow(x, o.signs[x] + (o.signs[x] === 1 ? ' day' : ' days'))).join('') : '<div class="sub">None flagged in this period.</div>')
+    + (o.single ? '<div class="small">Some of these check-ins are from when you could pick only one sign a day, so counts may run low.</div>' : '')
+    + ((S.triggers?.signals || []).length ? '' : `<div class="small">${NO_SIGNS_HTML}</div>`) + '</div>'
+    + `<div class="lb-sec"><div class="h3">What you used</div>${lbUsed(p)}</div>`
+    + `<div class="lb-sec">${tap}${reentryShown ? lbReentryList(p) : ''}</div></div>`;
 }
 
 // ─── BACKUP / RESTORE (user-initiated, never automatic) ───────────
@@ -1622,6 +1804,7 @@ function applyTheme(theme){ document.documentElement.setAttribute('data-theme', 
 function toggleTheme(){ const current = document.documentElement.getAttribute('data-theme') || 'dark'; applyTheme(current === 'dark' ? 'light' : 'dark'); }
 function initTheme(){ applyTheme(localStorage.getItem(THEME_KEY) || 'dark'); }
 function go(screen){
+  hideReentries();
   document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
   const target = document.getElementById('screen-' + screen);
   if(target){ target.classList.add('active'); target.scrollTop = 0; }
@@ -1789,16 +1972,28 @@ function readAnswers(modalId){
   });
   return out;
 }
+const NO_SIGNS_HTML = 'You haven\'t picked your warning signs yet. <button class="linkbtn" onclick="pickSigns()">Pick them in Settings</button>';
+function pickSigns(){
+  closeModal('modal-checkin'); openSettings();
+  const el = document.getElementById('s-chips-signals'); if(el) el.scrollIntoView({ block:'center' });
+}
+let checkinDay = '';   // the day the open form belongs to
+// Opening it again the same day shows that day's answers, ready to change.
+// It used to open blank, so logging it wiped what was already there.
 function openCheckin(){
+  checkinDay = todayKey();
+  const prior = (S.checkinLog || []).find(e => e.date === checkinDay) || null;
+  const priorSigns = signalsOf(prior);
   // Surface the user's own drift signals as the check-in's last question
   const wrap = document.getElementById('checkin-signals');
-  const signals = S.triggers?.signals || [];
+  // Signs logged earlier today stay listed even if since removed in Settings.
+  const signals = [...new Set([...(S.triggers?.signals || []), ...priorSigns])];
   if(wrap){
     wrap.innerHTML = signals.length
       ? `<div class="cq" data-q="signalsToday" data-multi><div class="cq-lbl">Any of your own warning signs today? Pick all that fit.</div><div class="cq-opts">${
           signals.map(s => `<div class="cqo" onclick="selMulti(this)">${escapeHtml(s)}</div>`).join('')
         }<div class="cqo" data-none onclick="selMulti(this)">None of these</div></div></div>`
-      : '';
+      : `<div class="cq"><div class="cq-lbl">Your warning signs</div><div class="small">${NO_SIGNS_HTML}</div></div>`;
   }
   document.querySelectorAll('#modal-checkin .cqo').forEach(o => o.classList.remove('sel'));
   const range = document.getElementById('checkin-intensity');
@@ -1807,23 +2002,39 @@ function openCheckin(){
   text('int-v', 'not set');
   const hint = document.getElementById('int-hint');
   if(hint) hint.textContent = "Drag to rate it. Leave it alone if you'd rather not — a blank is honest, a guess isn't.";
-  syncIntensityVisibility('');
+  syncIntensityVisibility(prior ? prior.urges : '');
+  if(prior){
+    document.querySelectorAll('#modal-checkin .cq').forEach(cq => {
+      const multi = cq.hasAttribute('data-multi');
+      const saidNone = Array.isArray(prior.signalsToday) ? !prior.signalsToday.length : prior.signalToday === 'None of these';
+      cq.querySelectorAll('.cqo').forEach(o => {
+        const t = o.textContent.trim();
+        const on = multi ? (o.hasAttribute('data-none') ? saidNone : priorSigns.includes(t)) : prior[cq.getAttribute('data-q')] === t;
+        o.classList.toggle('sel', on);
+      });
+    });
+    if(prior.urges !== 'None' && isRated(prior)){ if(range) range.value = prior.intensity; markIntensity(prior.intensity); }
+  }
+  text('checkin-sub', prior ? "You've already checked in today. These are your answers. Change anything that's different." : 'Honest answers keep you ahead of the drift.');
+  text('checkin-save', prior ? 'Update today' : 'Log today');
+  text('checkin-close', prior ? 'Close without changing' : 'Skip today');
   document.getElementById('modal-checkin').classList.add('open');
 }
 function submitCheckin(){
   const a = readAnswers('modal-checkin');
-  a.date = todayKey();
+  a.date = checkinDay || todayKey();
+  const updating = (S.checkinLog || []).some(x => x.date === a.date);
   a.intensity = readIntensity(a.urges);
   S.checkinLog = (S.checkinLog || []).filter(x => x.date !== a.date);
   S.checkinLog.push(a);
   S.checkins = S.checkins || [];
   if(!S.checkins.includes(a.date)) S.checkins.push(a.date);
   S.mood = 'ok';
-  bump('checkins');
+  if(!updating) bump('checkins');
   saveState();
   closeModal('modal-checkin');
   renderCalendar(); renderRiskBanner(); renderPattern();
-  showFlash('Check-in logged ✓');
+  showFlash(updating ? 'Check-in updated ✓' : 'Check-in logged ✓');
 }
 function lastCheckin(){ return (S.checkinLog || []).slice().sort((x,y) => x.date < y.date ? 1 : -1)[0] || null; }
 
@@ -1993,7 +2204,7 @@ function renderRelapseHistory(){
   const wrap = document.getElementById('relapse-history');
   if(!wrap) return;
   const items = (S.relapses || []).slice().reverse().slice(0, 5);
-  if(!items.length){ wrap.innerHTML = ''; return; }
+  if(!items.length || !reentryShown){ wrap.innerHTML = ''; return; }
   wrap.innerHTML = `<div class="card"><div class="h3">What you've learned</div><div class="sub" style="margin-bottom:8px">Your own notes from previous re-entries. This is the data, not a scoreboard.</div>` +
     items.map(r => `<div class="script-block"><div class="sb-label">${escapeHtml(r.date)}</div><div class="sb-txt">Missed signal: <strong>${escapeHtml(r.missedSignal || '—')}</strong> · First pull: ${escapeHtml(r.firstPull || '—')}${r.startedOn ? ' · Started around: ' + escapeHtml(r.startedOn) : ''}</div></div>`).join('') +
     `</div>`;
@@ -2037,7 +2248,7 @@ function runBreath(which){
   const ring = document.getElementById(b.ring);
   if(!ring) return;
   if(b.round >= 5){
-    b.timer = null;
+    b.timer = null; bump('breathDone');
     ring.textContent = 'Done'; ring.style.width = '88px'; ring.style.height = '88px';
     text(b.state, 'Complete — your nervous system thanks you.');
     return;
@@ -2432,6 +2643,12 @@ function gateTick(){
     text('gate-lock-sub', 'The pause is over. If you still want to go ahead, type this. The other buttons are still there.');
   }
 }
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible'){ hideReentries(); return; }
+  // A check-in form left open overnight must not file today under yesterday.
+  const open = document.getElementById('modal-checkin').classList.contains('open');
+  if(open && checkinDay !== todayKey()) openCheckin();
+});
 document.addEventListener('visibilitychange', () => { if(gate && document.visibilityState === 'visible') gate.last = Date.now(); });
 function normPhrase(s){ return String(s || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim(); }
 function gateCheckPhrase(){

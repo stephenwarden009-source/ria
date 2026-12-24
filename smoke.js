@@ -148,6 +148,8 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   const rel = await page.evaluate(() => JSON.parse(localStorage.getItem('ria3')).relapses);
   check('relapse persisted', rel.length===1 && rel[0].firstPull==='Days ago', JSON.stringify(rel[0]));
   check('day count reset to 1', (await page.textContent('#stat-days'))==='1', await page.textContent('#stat-days'));
+  check('re-entry history stays behind the tap', (await page.textContent('#relapse-history')) === '');
+  await page.click('#lb-reentry');
   check('re-entry history rendered', (await page.textContent('#relapse-history')).includes('Missed signal'));
 
   // ── Accordion + breathing ring
@@ -241,6 +243,8 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   check('pattern view shows intensity values', patText.includes('9/10'));
   const svgPts = await page.getAttribute('#pattern-view polyline', 'points');
   check('intensity plotted as a line', (svgPts || '').split(' ').length === 3, svgPts);
+  check('re-entry marks stay behind the tap', (await page.locator('#pattern-view line[stroke-dasharray]').count()) === 0 && !/re-entry/.test(await page.textContent('#pattern-view')));
+  await page.evaluate(() => toggleReentries());
   const relLine = await page.locator('#pattern-view line[stroke-dasharray]').count();
   check('re-entry days marked on the chart', relLine === 1, 'marks=' + relLine);
 
@@ -596,11 +600,11 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   check('several signs score the same as one', multi.r.score === multi.one, JSON.stringify(multi));
   check('every flagged sign is quoted in the reasons', multi.r.reasons.some(x => x.includes('Going quiet') && x.includes('Irritability')), JSON.stringify(multi.r.reasons));
   await hp.click('text=✓ Check in today');
-  check('signs start unselected each time', (await hp.locator('#modal-checkin .cqo.sel').count()) === 0);
-  await hp.click(sign('Going quiet')); await hp.click(sign('None of these'));
+  check('reopening today shows the signs already picked', JSON.stringify(await hp.locator('#modal-checkin .cqo.sel').allTextContents()) === '["Going quiet","Irritability"]');
+  await hp.click(sign('None of these'));
   await hp.click('#modal-checkin .btn2');
   check('"None of these" clears signs and stores an empty list', JSON.stringify((await st()).checkinLog[1].signalsToday) === '[]');
-  await hp.click('text=✓ Check in today'); await hp.click('#modal-checkin .btn2');
+  await hp.click('text=✓ Check in today'); await hp.click(sign('None of these')); await hp.click('#modal-checkin .btn2');
   check('an unanswered sign question is null, not none', (await st()).checkinLog[1].signalsToday === null);
 
   // Counts land on the day they happened, and testing a shortcut un-counts
@@ -660,6 +664,116 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   check('a pre-v22 backup restores and records its start date', h.startHistory.length === 1 && h.startHistory[0].date === '2026-10-01' && h.usage.timerStarts === 2, JSON.stringify(h.startHistory));
   await hctx.close();
   check('shell build and worker cache name match', (fs.readFileSync(TARGET, 'utf8').match(/SHELL_BUILD = '[^']*(ria-v\d+)'/) || [])[1] === (fs.readFileSync(path.join(path.dirname(TARGET), 'sw.js'), 'utf8').match(/const CACHE = '([^']+)'/) || [])[1]);
+
+  // ── Look back (ria-v23). Clock fixed; numbers below are worked out by hand.
+  const lctx = await browser.newContext({ viewport:{width:390,height:844} });
+  const lp = await lctx.newPage();
+  lp.on('pageerror', e => errors.push('v23: ' + e.message));
+  await lp.clock.install({ time: new Date(2026, 11, 20, 12, 0) });
+  await lp.goto(URL);
+  const ls = () => lp.evaluate(() => JSON.parse(localStorage.getItem('ria3')));
+  const boot = async state => { await lp.evaluate(x => localStorage.setItem('ria3', JSON.stringify(x)), state); await lp.goto('about:blank'); await lp.goto(URL); await lp.waitForTimeout(80); await lp.click('#nav-support'); };
+  const base = { name:'Pat', startDate:'2026-11-05', schemaVersion:3, cycle:0, relapses:[], checkins:[], checkinLog:[], triggers:{ emotional:[], situational:[], signals:['Going quiet','Irritability'] } };
+  const E = (date, urges, reachedOut, isolation, signalsToday) => ({ date, urges, reachedOut, isolation, signalsToday, intensity:null });
+  const lbTxt = () => lp.textContent('#lookback');
+  const pad2 = n => String(n).padStart(2, '0');
+
+  await boot(base);
+  check('empty look back renders', /No check-ins in this period/.test(await lbTxt()) && !/NaN|undefined|null/.test(await lbTxt()), await lbTxt());
+  const tapEmpty = await lp.textContent('#lb-reentry');
+  check('no gaps drawn before the first use', (await lp.locator('#lookback .lb-day.lb-gap').count()) === 0);
+
+  // Nov: use begins on the 3rd. Checked in 3–14 (12 days): 2 strong (13,14),
+  // reached out on 3 of 12, one unanswered urge (3rd). Gaps 15–30 = 16.
+  // Dec: checked in 1–11 (11 days), 1 strong, gaps 12–19 = 8, today not logged.
+  const nov = [], dec = [];
+  for(let d = 3; d <= 14; d++) nov.push(E('2026-11-' + pad2(d), d === 3 ? '' : d >= 13 ? 'Strong' : 'None', d <= 5 ? 'Yes' : 'No', d >= 12 ? 'Gone dark' : 'Connected', d >= 13 ? ['Going quiet','Irritability'] : d === 12 ? ['Irritability'] : []));
+  for(let d = 1; d <= 11; d++) dec.push(E('2026-12-' + pad2(d), d === 1 ? 'Strong' : 'Some', 'Yes', 'Connected', []));
+  const full = { ...base, checkinLog:[...nov, ...dec], checkins:[...nov, ...dec].map(e => e.date),
+    relapses:[{ date:'2026-11-18', startedOn:'2026-11-15', missedSignal:'Going quiet' }],
+    usage:{ firstOpen:'2026-11-03', days:[], dailyFrom:'2026-12-05', daily:{ '2026-12-05':{ timerStarts:1, 'tool:A':1 }, '2026-12-06':{ 'tool:B':2, contactTaps:1 } } } };
+  await boot(full);
+  const re = /re-entry|Nov 15|Nov 18/;
+  const closed = async () => {
+    const h = await lp.evaluate(() => document.getElementById('screen-support').innerHTML.replace(/<div class="tool-card"><h4>🔄[\s\S]*?<\/div>/, ''));
+    return !/, re-entry|re-entry logged|= re-entry|lb-re["\s]|stroke-dasharray|learned/.test(h) && (await lp.textContent('#relapse-history')) === '';
+  };
+  check('month: coverage counts gaps, not today', /checked in on 11 of 19 days so far/.test(await lbTxt()), await lp.textContent('#lb-cover'));
+  check('month: answers show what they are out of', /Strong urges1 of 11/.test(await lbTxt()) && /Reached out11 of 11/.test(await lbTxt()), await lbTxt());
+  check('month: comparison shows the previous month with its base', /November 2026: strong urges 2 of 11, reached out 3 of 12, pulling back or gone dark 3 of 12\. Checked in 12 of 28 days/.test(await lp.textContent('#lb-comp')), await lp.textContent('#lb-comp'));
+  check('month: 31 days drawn, 8 gaps, future and today unmarked', (await lp.locator('#lookback .lb-day').count()) === 31 && (await lp.locator('#lookback .lb-day.lb-gap').count()) === 8);
+  check('what you used: dated counts, partly covered month', /10-minute timer1 time/.test(await lbTxt()) && /Opened a tool3 times/.test(await lbTxt()) && /Counted since Dec 5/.test(await lbTxt()), await lbTxt());
+  check('later is disabled on the current period', await lp.isDisabled('#lookback [aria-label="Later"]'));
+  await lp.click('#lookback [aria-label="Earlier"]');
+  check('previous month opens', (await lp.textContent('#lb-name')) === 'November 2026' && /checked in on 12 of 28 days\./.test(await lbTxt()), await lp.textContent('#lb-cover'));
+  check('unanswered urges are their own category', (await lp.locator('#lookback .lb-day.lb-blank').count()) === 1);
+  check('warning signs counted by day', /Irritability3 days/.test(await lbTxt()) && /Going quiet2 days/.test(await lbTxt()), await lbTxt());
+  check('use before dated counting is unknown, not zero', /Not counted by day until Dec 5/.test(await lbTxt()));
+  check('earlier stops at the first month of use', await lp.isDisabled('#lookback [aria-label="Earlier"]'));
+  check('nothing on Support shows a re-entry before the tap', await closed());
+  check('the tap line is the same with and without re-entries', (await lp.textContent('#lb-reentry')) === tapEmpty, tapEmpty);
+  await lp.click('#lb-reentry');
+  // Lead-up to Nov 15 = Nov 8–14: 7 of 7, strong 2 of 7, reached out 0 of 7.
+  check('tap shows the days before, from the start the user gave', /Nov 15 · around when you said it started/.test(await lbTxt()) && /checked in 7 of 7 · strong urges 2 of 7 · reached out 0 of 7 · signs: Irritability, Going quiet/.test(await lbTxt()), await lbTxt());
+  check('tap marks the calendar and shows the notes', (await lp.locator('#lookback .lb-day.lb-re').textContent()) === '15' && /learned/.test(await lp.textContent('#relapse-history')));
+  await lp.click('#lb-reentry');
+  check('second tap hides it all', await closed());
+  await lp.click('#lb-reentry'); await lp.click('#nav-home'); await lp.click('#nav-support');
+  check('leaving Support closes re-entries', await closed());
+  await lp.click('#lb-reentry');
+  await lp.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable:true }); });
+  check('leaving the app closes re-entries', await closed());
+  check('the open state is never saved', !/reentryShown/.test(JSON.stringify(await ls())));
+
+  await lp.click('#lookback button:text-is("Quarter")');
+  check('quarter: name, coverage and weekly bars', (await lp.textContent('#lb-name')) === 'October to December 2026' && /23 of 47 days so far/.test(await lbTxt()) && (await lp.locator('#lookback .lb-bar').count()) === 14, await lp.textContent('#lb-cover'));
+  check('quarter: totals add up', /Strong urges3 of 22/.test(await lbTxt()) && /Reached out14 of 23/.test(await lbTxt()), await lbTxt());
+  check('quarter: no re-entry mark before the tap', await closed());
+  await lp.click('#lb-reentry');
+  check('quarter: one week marked after the tap', (await lp.locator('#lookback .lb-bar i').allTextContents()).filter(x => x === 'R').length === 1);
+
+  await boot({ ...full, checkinLog:[...nov.slice(0, 9), ...dec], checkins:[...nov.slice(0, 9), ...dec].map(e => e.date) });
+  check('too few check-ins: no comparison', /needs at least 10 check-ins in each/.test(await lp.textContent('#lb-comp')), await lp.textContent('#lb-comp'));
+  await boot({ ...base, checkins:['2026-12-10'], checkinLog:[{ date:'2026-12-12', urges:'Some', signalToday:'Going quiet' }] });
+  check('a tick with no saved answers is "not answered", not a gap', (await lp.locator('#lookback .lb-day.lb-blank').count()) === 1);
+  check('single-sign era is flagged', /could pick only one sign a day/.test(await lbTxt()));
+  check('look back never scores or grades', !/score|streak|better|worse|improv|%|average/i.test(await lbTxt()));
+
+  // No signs picked: say so, and link to where they are chosen.
+  await boot({ ...base, triggers:{ emotional:[], situational:[], signals:[] } });
+  await lp.click('#nav-home'); await lp.click('text=✓ Check in today');
+  check('check-in says when no signs are picked', /haven't picked your warning signs yet/.test(await lp.textContent('#checkin-signals')));
+  await lp.click('#checkin-signals .linkbtn');
+  check('the link opens Settings at the signs', await lp.isVisible('#s-chips-signals') && !(await lp.isVisible('#modal-checkin')));
+  await lp.click('#s-chips-signals >> text="Irritability"'); await lp.click('text=Save Changes');
+  await lp.click('text=✓ Check in today');
+  check('picked signs then appear in the check-in', /Irritability/.test(await lp.textContent('#checkin-signals')));
+
+  // Reopening today shows today's answers instead of wiping them.
+  const q = (k, v) => `#modal-checkin .cq[data-q="${k}"] .cqo:text-is("${v}")`;
+  check('first check-in of the day opens blank', (await lp.locator('#modal-checkin .cqo.sel').count()) === 0 && (await lp.textContent('#checkin-save')) === 'Log today');
+  await lp.click(q('urges', 'Strong')); await lp.click(q('reachedOut', 'No')); await lp.click(q('isolation', 'Gone dark')); await lp.click(q('signalsToday', 'Irritability'));
+  await lp.evaluate(() => { const r = document.getElementById('checkin-intensity'); r.value = 8; r.dispatchEvent(new Event('input')); });
+  await lp.click('#checkin-save');
+  const one = (await ls()).checkinLog;
+  await lp.click('text=✓ Check in today');
+  check('second open says so', /already checked in today/.test(await lp.textContent('#checkin-sub')) && (await lp.textContent('#checkin-save')) === 'Update today');
+  await lp.click('#checkin-save');
+  let two = await ls();
+  check('updating with no changes keeps every answer', JSON.stringify(two.checkinLog) === JSON.stringify(one), JSON.stringify(two.checkinLog));
+  check('an update is not counted as another check-in', two.usage.checkins === 1, String(two.usage.checkins));
+  await lp.click('text=✓ Check in today'); await lp.click(q('reachedOut', 'Yes')); await lp.click('#checkin-save');
+  two = await ls();
+  check('updating changes only what was changed', JSON.stringify(two.checkinLog) === JSON.stringify([{ ...one[0], reachedOut:'Yes' }]), JSON.stringify(two.checkinLog));
+  await lp.click('text=✓ Check in today');
+  await lp.clock.setFixedTime(new Date(2026, 11, 21, 8, 0));
+  await lp.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  check('a form left open overnight reopens blank for the new day', (await lp.locator('#modal-checkin .cqo.sel').count()) === 0 && (await lp.textContent('#checkin-save')) === 'Log today');
+  await lp.click(q('urges', 'None')); await lp.click('#checkin-save');
+  check('the new day is logged separately', JSON.stringify((await ls()).checkinLog.map(e => e.date)) === '["2026-12-20","2026-12-21"]');
+  await lp.evaluate(() => { BREATH_PHASES.forEach(x => x.d = 1); startBreath('main'); }); await lp.clock.runFor(200);
+  check('a finished breathing exercise is counted', (await ls()).usage.breathDone === 1);
+  await lctx.close();
 
   // ── Service worker strategy, checked at the source level.
   // Playwright over file:// cannot register a service worker, so these are
