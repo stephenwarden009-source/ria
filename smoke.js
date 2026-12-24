@@ -637,6 +637,7 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   // Settings: saving with the date untouched adds nothing; changing it does.
   await hp.evaluate(() => openSettings()); await hp.waitForTimeout(100);
   check('Settings says storage may be cleared when not protected', (await hp.textContent('#s-storage')).includes('may clear it'), await hp.textContent('#s-storage'));
+  check('Settings lists what is stored without re-entries', /check-in\(s\)/.test(await hp.textContent('#s-storage')) && (await hp.evaluate(() => S.relapses.length)) === 2 && !/re-entry|relapse/i.test(await hp.textContent('#s-storage')), await hp.textContent('#s-storage'));
   await hp.evaluate(() => saveSettings());
   check('saving Settings unchanged adds no start date', (await st()).startHistory.length === 2);
   await hp.evaluate(() => openSettings()); await hp.fill('#s-date', '2026-12-18'); await hp.evaluate(() => saveSettings());

@@ -971,7 +971,8 @@ async function requestPersistence(){
 async function storageReadout(){
   const el = document.getElementById('s-storage');
   if(!el) return;
-  let line = (S.memories || []).length + ' photo(s) · ' + (S.checkinLog || []).length + ' check-in(s) · ' + (S.relapses || []).length + ' re-entry record(s)';
+  // Re-entry records are left out: they stay behind the tap on Support.
+  let line = (S.memories || []).length + ' photo(s) · ' + (S.checkinLog || []).length + ' check-in(s)';
   try {
     if(navigator.storage && navigator.storage.estimate){
       const est = await navigator.storage.estimate();
@@ -996,7 +997,7 @@ async function storageReadout(){
 // is why this readout exists.
 //
 // BUMP SHELL_BUILD ON EVERY DEPLOY, alongside CACHE in sw.js.
-const SHELL_BUILD = '2026-12-23 · ria-v23';
+const SHELL_BUILD = '2026-12-23 · ria-v24';
 async function buildReadout(){
   const el = document.getElementById('s-build');
   if(!el) return;

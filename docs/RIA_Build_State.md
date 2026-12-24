@@ -32,7 +32,7 @@ index-stable-v1.html       428 lines   rollback copy (= the pre-rebuild tag)
 index-broken-test.html    1396 lines   dead
 index-broken-test-2.html  1094 lines   dead
 sw.js                      123 lines   service worker, cache "ria-v15", network-first navigations
-smoke.js                              Playwright suite, 222 assertions
+smoke.js                              Playwright suite, 223 assertions
 CHANGES.md                  45 lines   narrative changelog for the 2026-09-05 build — stale
 manifest.json               26 lines   PWA manifest
 _redirects                   1 line    inert on GitHub Pages — see §1
@@ -87,7 +87,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 - *Honest bases:* every count shows what it is out of. Days with no check-in stay visible; days before first use, future days, and today until logged are not gaps. A ticked day with no saved answer is "Not answered". No averages, scores or better/worse wording (tested).
 - *Comparison* with the previous period appears only with 10+ check-ins in each month, or 30+ in each quarter (`LB_MIN`). **Those minimums are a judgement, not research.**
 - *What you used* reads `usage.daily`; before `dailyFrom` it says "not counted", never zero.
-- *Re-entries behind a tap:* one control hides them across the whole Support tab — calendar and week marks, "Your pattern", "What you've learned". The line reads the same whether or not any exist. `reentryShown` is never saved and closes on leaving the tab or the app. Settings → Your data still shows a re-entry count.
+- *Re-entries behind a tap:* one control hides them across the whole Support tab — calendar and week marks, "Your pattern", "What you've learned". The line reads the same whether or not any exist. `reentryShown` is never saved and closes on leaving the tab or the app. Settings → Your data no longer counts re-entry records either (`ria-v24`).
 - *Check-in form:* reopening it the same day shows that day's answers and says "Update today" (it used to open blank and wipe them). An update is not counted as another check-in. A form left open overnight reopens for the new day. If no warning signs are picked, it says so and links to Settings.
 - *Fixed:* `usage.breathDone` was never incremented; `var(--line)` was never defined, so the "Your pattern" baseline and row dividers did not draw.
 
@@ -97,7 +97,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 - *Start dates:* `startHistory[]` of `{date, setOn, how}`, `how` = `first | reset | edit`. An `edit` may be a typo correction, so do not read it as a relapse. All changes after setup go through `setStartDate()`.
 - *Warning signs:* a check-in stores `signalsToday` (list; `[]` = said none, `null` = left blank). Older entries keep the string `signalToday`. Read both through `signalsOf()`. Several signs add the same +2 to drift as one.
 - *Re-entry:* `startedOn` is the user's optional guess at the day the relapse began, else `null`. `date` is still the day it was logged. Never pre-filled (§4.9).
-- *Persistent storage:* requested at launch; a browser tab asks once, an installed app until granted. Settings reports the browser's actual answer. **Not verified on a phone.**
+- *Persistent storage:* requested at launch; a browser tab asks once, an installed app until granted. Settings reports the browser's actual answer. **Granted on the author's Android phone, 2026-12-23**; the re-entry date picker and Look back were confirmed there the same day.
 
 *Decided for the report:* on-device view only, no saved copy in the first version. Re-entries sit behind a tap in every view, including chart marks and the existing "Your pattern" and "What you've learned" cards.
 
@@ -105,7 +105,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 **Verified 2026-09-06:** zero `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `navigator.geolocation` in `index.html` — asserted on every suite run, so it still holds. The only outbound URLs are four meeting links. The "everything stays on device" claim **holds in code today.**
 
-**Test coverage:** `smoke.js` — Playwright, **222 assertions**, all passing (Linux container, 2026-12-23; last confirmed on the author's Mac at 93, 2026-09-07).
+**Test coverage:** `smoke.js` — Playwright, **223 assertions**, all passing (Linux container, 2026-12-23; last confirmed on the author's Mac at 93, 2026-09-07).
 
 ```bash
 npm install playwright && npx playwright install chromium
