@@ -23,5 +23,13 @@
       "purpose": "any maskable"
     }
   ],
+  "shortcuts": [
+    {
+      "name": "Red flags",
+      "description": "Pause before a person or app that leads you back",
+      "url": "index.html#flags",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "categories": ["health", "lifestyle"]
 }

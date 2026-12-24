@@ -997,7 +997,7 @@ async function storageReadout(){
 // is why this readout exists.
 //
 // BUMP SHELL_BUILD ON EVERY DEPLOY, alongside CACHE in sw.js.
-const SHELL_BUILD = '2026-12-23 · ria-v24';
+const SHELL_BUILD = '2026-12-23 · ria-v25';
 async function buildReadout(){
   const el = document.getElementById('s-build');
   if(!el) return;
@@ -2499,12 +2499,17 @@ function copyGateLink(id){
 }
 function flagSetupHtml(f){
   const n = escapeHtml(f.name);
+  // Chrome stops offering a per-link shortcut once RIA is installed, so an
+  // installed app uses the "Red flags" entry in manifest.json instead.
+  const installed = isStandalonePWA();
+  const drag = 'Go to your phone\'s home screen and hold your finger on the RIA icon. Drag <strong>Red flags</strong> out of the menu and onto the home screen. Not in the menu? Your phone can take a few days to pick it up after a RIA update.';
+  const viaChrome = 'Copy the link below, paste it into Chrome\'s address bar and open it. Tap ⋮ and look for <strong>Add to Home screen</strong> or <strong>Create shortcut</strong>.';
   let steps;
   if(f.kind === 'person' && f.phone){
     steps = [
       `Delete ${n} from your phone's Contacts app. RIA keeps the number now, behind the pause.`,
       `Clear ${n} from your recent calls and messages if you can. Otherwise the number is still one tap away.`,
-      `To reach ${n}, use <strong>Tools → Red flags → ${n}</strong>. Or put an icon on your home screen: copy the link below, open it in Chrome, tap ⋮ → <strong>Add to Home screen</strong>.`
+      `To reach ${n}, use <strong>Tools → Red flags → ${n}</strong>. For a quicker way in: ${installed ? drag : viaChrome}`
     ];
   } else if(f.kind === 'person'){
     steps = [
@@ -2513,11 +2518,9 @@ function flagSetupHtml(f){
     ];
   } else {
     steps = [
-      'Copy the link below.',
-      'Open Chrome, paste it into the address bar, and open it.',
-      `Tap ⋮ → <strong>Add to Home screen</strong> and name it ${n}.`,
+      installed ? drag : viaChrome,
       `Long-press the real ${n} icon → <strong>Remove</strong> (from the home screen only — the app stays installed). Put the new icon where the old one was.`,
-      'Tap the new icon once. If RIA opens on the pause screen, it works. Tap "Just testing" at the bottom so it isn\'t counted.'
+      `Tap the new icon once. ${installed ? `With one red flag it opens the pause; with more, it opens the list, and you tap ${n}.` : 'It should open the pause.'} Tap "Just testing" at the bottom so it isn't counted.`
     ];
   }
   // RIA is the pause. These steps close the doors it can't stand in front of.
@@ -2532,7 +2535,7 @@ function flagSetupHtml(f){
   return `<ol class="flag-steps">${steps.map(s => '<li>' + s + '</li>').join('')}</ol>
     <div class="lbl">Make it harder still</div>
     <ul class="flag-steps" data-harder>${harder.map(s => '<li>' + s + '</li>').join('')}</ul>
-    <div style="display:flex;gap:8px;align-items:center"><input id="fl-${f.id}" type="text" readonly value="${escapeHtml(gateLink(f.id))}"><button class="btn3" style="width:auto;margin-top:0" onclick="copyGateLink('${f.id}')">Copy</button></div>
+    <div class="${installed ? 'hidden' : ''}" style="display:flex;gap:8px;align-items:center"><input id="fl-${f.id}" type="text" readonly value="${escapeHtml(gateLink(f.id))}"><button class="btn3" style="width:auto;margin-top:0" onclick="copyGateLink('${f.id}')">Copy</button></div>
     <div class="small" style="margin-top:8px">Android with Chrome. iPhone isn't supported yet.</div>
     <div class="small" style="margin-top:4px">This adds a step, not a lock. ${f.kind === 'app' ? 'The app is still in your app drawer.' : 'The number can still be dialled by hand.'} That's deliberate: it's a pause you built for yourself, not a cage.</div>`;
 }
@@ -2576,6 +2579,18 @@ function renderFlags(){
 function gateFromHash(){
   const m = /^#gate=([A-Za-z0-9]{1,40})$/.exec(location.hash || '');
   if(m) openGate(m[1]);
+  else if(location.hash === '#flags') openFlagsFromShortcut();
+}
+// The "Red flags" shortcut. One flag goes straight to its pause; otherwise
+// the list, so the person picks which one.
+function openFlagsFromShortcut(){
+  history.replaceState(null, '', location.href.split('#')[0]);
+  if(!S.name) return;
+  closeModal('modal-flags');
+  const flags = (S.flags || []).filter(f => f && safeFlagId(f.id));
+  go('tools');
+  if(flags.length === 1){ openGate(flags[0].id); return; }
+  document.getElementById('flags-card').scrollIntoView({ block:'start' });
 }
 function openGate(id){
   applyPendingFlagChanges();

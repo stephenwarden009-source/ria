@@ -776,6 +776,37 @@ function check(name, cond, extra){ results.push({name, pass: !!cond, extra: extr
   check('a finished breathing exercise is counted', (await ls()).usage.breathDone === 1);
   await lctx.close();
 
+  // ── Red flags home-screen shortcut (ria-v25).
+  const mf = JSON.parse(fs.readFileSync(path.join(path.dirname(TARGET), 'manifest.json'), 'utf8'));
+  check('manifest offers a Red flags shortcut with a real icon', mf.shortcuts && mf.shortcuts.length === 1 && mf.shortcuts[0].url === 'index.html#flags' && fs.existsSync(path.join(path.dirname(TARGET), mf.shortcuts[0].icons[0].src)));
+  const sctx = await browser.newContext({ viewport:{width:390,height:844} });
+  const sp = await sctx.newPage();
+  sp.on('pageerror', e => errors.push('v25: ' + e.message));
+  const flag = (id, name) => ({ id, kind:'app', name, why:'Because of ' + name, pause:60, opens:0, turnedBack:0, wentThrough:0 });
+  const sboot = async (flags, hash) => { await sp.goto(URL); await sp.evaluate(f => localStorage.setItem('ria3', JSON.stringify({ name:'Pat', startDate:'2026-12-01', schemaVersion:3, flags:f })), flags); await sp.goto('about:blank'); await sp.goto(URL + hash); await sp.waitForTimeout(100); };
+  await sp.goto(URL + '#flags'); await sp.waitForTimeout(100);
+  check('shortcut before set-up still shows set-up', await sp.isVisible('#onboarding') && !(await sp.isVisible('#gate-wrap')));
+  await sboot([flag('aaa', 'One')], '#flags');
+  check('shortcut with one flag opens its pause', await sp.isVisible('#gate-wrap') && (await sp.textContent('#gate-why')).includes('Because of One'));
+  check('shortcut clears itself from the address', (await sp.evaluate(() => location.hash)) === '');
+  await sp.click('#gate-testlink');
+  check('testing the shortcut is not counted', (await sp.evaluate(() => S.flags[0].opens)) === 0);
+  await sboot([flag('aaa', 'One'), flag('bbb', 'Two')], '#flags');
+  check('shortcut with several flags opens the list', await sp.isVisible('#flags-card') && !(await sp.isVisible('#gate-wrap')));
+  await sp.click('#flags-card button:has-text("Manage red flags")');
+  await sp.evaluate(() => { location.hash = '#flags'; }); await sp.waitForTimeout(100);
+  check('shortcut works while RIA is already open', !(await sp.isVisible('#modal-flags')) && await sp.isVisible('#flags-card'));
+  await sp.click('#flags-quick button:has-text("Two")');
+  check('picking from the list opens that pause', (await sp.textContent('#gate-why')).includes('Because of Two'));
+  await sp.click('#gate-testlink');
+  const steps = () => sp.evaluate(() => { renderFlags(); const e = document.getElementById('setup-aaa'); return { t: e.textContent, link: !e.querySelector('#fl-aaa').parentElement.classList.contains('hidden') }; });
+  let sg = await steps();
+  check('in a browser tab, set-up gives the Chrome route', /Create shortcut/.test(sg.t) && sg.link && !/Drag Red flags/.test(sg.t));
+  await sp.evaluate(() => { window.isStandalonePWA = () => true; });
+  sg = await steps();
+  check('in the installed app, set-up gives the long-press route', /Drag Red flags/.test(sg.t) && !sg.link && !/Copy the link/.test(sg.t));
+  await sctx.close();
+
   // ── Service worker strategy, checked at the source level.
   // Playwright over file:// cannot register a service worker, so these are
   // static assertions, not behavioural ones. They exist to stop a future edit
