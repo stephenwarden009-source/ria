@@ -32,7 +32,7 @@ index-stable-v1.html       428 lines   rollback copy (= the pre-rebuild tag)
 index-broken-test.html    1396 lines   dead
 index-broken-test-2.html  1094 lines   dead
 sw.js                      123 lines   service worker, cache "ria-v15", network-first navigations
-smoke.js                              Playwright suite, 248 assertions
+smoke.js                              Playwright suite, 277 assertions
 CHANGES.md                  45 lines   narrative changelog for the 2026-09-05 build — stale
 manifest.json               26 lines   PWA manifest
 _redirects                   1 line    inert on GitHub Pages — see §1
@@ -51,7 +51,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 **Onboarding:** 5-step wizard (`ob0`–`ob4`) with progress dots, back nav, per-step validation, and a summary card built from entered data.
 
-**State keys:** `name, days, startDate, cycle, substance, region, tone, customCrisis, contacts[], triggers{emotional,situational,signals}, affirmation, loss, clean, bingeAmt, bingeFreq, music, show, clip, pod, memories[], checkins[], checkinLog[], relapses[], mood, chatHistory[], redMode, startHistory[], schemaVersion, usage{}`
+**State keys:** `name, days, startDate, cycle, substance, region, tone, customCrisis, contacts[], triggers{emotional,situational,signals}, affirmation, loss, clean, bingeAmt, bingeFreq, music, show, clip, pod, memories[], checkins[], checkinLog[], relapses[], mood, chatHistory[], redMode, startHistory[], meetings[], schemaVersion, usage{}`
 
 **Implemented:** onboarding wizard + validation; state persistence with `deepMerge` migration; clean-time math off `startDate`; region-scoped crisis resources; drift-weighted risk banner; red mode with tone-varied copy; support contact actions (real `tel:`/`sms:`); 10-minute delay timer; animated 4-4-6 breathing ring; accordion tool cards; My People + Pets photo grid backed by IndexedDB; persisted daily check-in; persisted post-relapse re-entry; affirmation carousel; canned-response matcher with crisis interception; light/dark theming; flash toasts.
 
@@ -81,6 +81,12 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 *Side doors:* each flag's setup adds "Make it harder still" — for apps: notifications off, sign out, and for gambling a device-wide blocker (BetBlocker / Gamban, named without links — not verified against their sites) plus operator self-exclusion; for people: block the number, remove them from messaging apps. RIA is the pause; blockers are the wall.
 
 *Not built:* native interception (Android `CallRedirectionService` / app-launch detection), iPhone support (Shortcuts automations open Safari, which has separate storage from the home-screen app — untested and expected not to work), editing a flag's reason.
+
+**Added 2026-12-25 — meetings log (`ria-v27`).** `meetings[]` of `{date, type, how}`; `how` is `In person | Online | ''`. One form (`openMeeting()`), reached from Support and from the daily check-in, so there is one record and nothing to reconcile. Past days can be added; future days cannot.
+
+- *Shown:* Support → "Meetings you've been to" (yearly total, by kind, each one by month, two-tap remove); Look back (month and quarter); behind the re-entry tap, meetings logged in the 7 days before, but only for re-entries after the log began.
+- *Refused on purpose:* no targets, streaks or reminders, and **no effect on the drift score** (tested). Not logging a meeting is not evidence of not going.
+- *Self-reported.* It is not proof of attendance for a court, employer or program.
 
 **Fixed 2026-12-23 — Moment tab gave dangerous replies (`ria-v26`).** `aiReply()` matched letters, not words: any message containing "ok" got "Good. Protect the momentum", including "I took a bunch of pills", "I'm not ok" and "I'm broken"; "he won't wake up" got the generic prompt. Curly apostrophes defeated the crisis patterns. The suite had only tried phrases that already worked.
 
@@ -114,7 +120,7 @@ Architecture: **single-file vanilla JS PWA.** No framework, no build step, no bu
 
 **Verified 2026-09-06:** zero `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `navigator.geolocation` in `index.html` — asserted on every suite run, so it still holds. The only outbound URLs are four meeting links. The "everything stays on device" claim **holds in code today.**
 
-**Test coverage:** `smoke.js` — Playwright, **248 assertions**, all passing (Linux container, 2026-12-23; last confirmed on the author's Mac at 93, 2026-09-07).
+**Test coverage:** `smoke.js` — Playwright, **277 assertions**, all passing (Linux container, 2026-12-25; last confirmed on the author's Mac at 93, 2026-09-07).
 
 ```bash
 npm install playwright && npx playwright install chromium

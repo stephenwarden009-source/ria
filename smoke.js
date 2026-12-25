@@ -846,6 +846,79 @@ unsure:["I have mixed feelings and thoughts","she's snoring weird","I'm really s
   check('unrecognised: says it may have missed it, and offers real people', /may have missed what you meant/.test(cr.text) && cr.links.includes('tel:988') && cr.links.includes('tel:2045550123'), JSON.stringify(cr));
   await mp.close();
 
+  // ── Meetings log (ria-v27). Clock fixed at 20 Dec 2026.
+  const mtx = await browser.newContext({ viewport:{width:390,height:844} });
+  const mtp = await mtx.newPage();
+  mtp.on('pageerror', e => errors.push('v27: ' + e.message));
+  await mtp.clock.install({ time: new Date(2026, 11, 20, 12, 0) });
+  await mtp.goto(URL);
+  const mts = () => mtp.evaluate(() => JSON.parse(localStorage.getItem('ria3')));
+  const mtboot = async st => { await mtp.evaluate(x => localStorage.setItem('ria3', JSON.stringify(x)), st); await mtp.goto('about:blank'); await mtp.goto(URL); await mtp.waitForTimeout(80); };
+  const mtT = s => mtp.textContent(s);
+  const mType = t => `#meeting-types .cqo:text-is("${t}")`;
+  const mtbase = { name:'Pat', startDate:'2026-11-05', schemaVersion:3, checkins:['2026-11-10'], checkinLog:[{ date:'2026-11-10', urges:'None' }], relapses:[], triggers:{ emotional:[], situational:[], signals:[] } };
+  await mtboot(mtbase);
+  const score0 = await mtp.evaluate(() => getDriftScore().score);
+  await mtp.click('#nav-support');
+  check('meetings: an older user starts with an empty log', /You can add past ones too/.test(await mtT('#meetings-log')) && /None logged in this period/.test(await mtT('#lb-meetings')));
+  await mtp.click('#meetings-log button:has-text("Log a meeting")');
+  check('meetings: nothing chosen in advance except today', (await mtp.locator('#modal-meeting .cqo.sel').count()) === 0 && (await mtp.inputValue('#meeting-date')) === '2026-12-20');
+  await mtp.click('#meeting-save');
+  check('meetings: a kind is required', /Pick which kind/.test(await mtT('#meeting-err')) && !(await mts()).meetings?.length);
+  await mtp.click(mType('AA')); await mtp.fill('#meeting-date', '2026-12-25'); await mtp.click('#meeting-save');
+  check('meetings: a future day is refused', /today or earlier/.test(await mtT('#meeting-err')) && !(await mts()).meetings?.length);
+  await mtp.fill('#meeting-date', '2026-11-14'); await mtp.click('#modal-meeting .cqo:text-is("In person")'); await mtp.click('#meeting-save');
+  check('meetings: a past one is saved', JSON.stringify((await mts()).meetings) === '[{"date":"2026-11-14","type":"AA","how":"In person"}]', JSON.stringify((await mts()).meetings));
+  // From inside a half-filled check-in, without losing it.
+  await mtp.click('#nav-home'); await mtp.click('text=✓ Check in today');
+  await mtp.click('#modal-checkin .cq[data-q="urges"] .cqo:text-is("Strong")');
+  check('meetings: check-in says none logged today', /None logged today/.test(await mtT('#checkin-meetings')));
+  await mtp.click('#modal-checkin button:has-text("Log a meeting")');
+  await mtp.click(mType('Something else')); await mtp.click('#meeting-save');
+  check('meetings: "Something else" needs a name', /called/.test(await mtT('#meeting-err')));
+  await mtp.fill('#meeting-other', '  Refuge <b>x</b> '); await mtp.click('#modal-meeting .cqo:text-is("Online")'); await mtp.click('#meeting-save');
+  check('meetings: check-in shows it and keeps its answers', /Refuge <b>x<\/b> \(online\)/.test(await mtT('#checkin-meetings')) && await mtp.isVisible('#modal-checkin') && (await mtp.locator('#modal-checkin .cq[data-q="urges"] .cqo.sel').textContent()) === 'Strong', await mtT('#checkin-meetings'));
+  await mtp.click('#checkin-save');
+  check('meetings: the check-in entry holds no copy', !/meeting|Refuge/.test(JSON.stringify((await mts()).checkinLog)));
+  await mtp.click('#nav-support'); await mtp.click('#meetings-log button:has-text("Log a meeting")');
+  check('meetings: a typed kind is offered next time', (await mtp.locator(mType('Refuge <b>x</b>')).count()) === 1);
+  await mtp.click(mType('Something else')); await mtp.fill('#meeting-other', 'aa'); await mtp.click('#meeting-save');
+  check('meetings: "aa" typed by hand is AA', (await mts()).meetings[2].type === 'AA' && (await mts()).meetings[2].how === '');
+  check('meetings: two on one day both count', /2026: 3 meetings/.test(await mtT('#meetings-year')));
+  check('meetings: typed text is shown as text', (await mtp.locator('#meetings-log b, #lookback .lb-row b').count()) === 0);
+  check('meetings: totals by kind', /AA2/.test(await mtT('#meetings-log')) && /1 in person, 1 online, 1 not marked/.test(await mtT('#meetings-log')), await mtT('#meetings-log'));
+  check('look back: month count and previous month', /Meetings you logged2/.test(await mtT('#lb-meetings')) && /November 2026: 1\./.test(await mtT('#lb-meetings')), await mtT('#lb-meetings'));
+  await mtp.click('#lookback button:text-is("Quarter")');
+  check('look back: quarter count', /Meetings you logged3/.test(await mtT('#lb-meetings')), await mtT('#lb-meetings'));
+  await mtp.click('#meetings-toggle');
+  check('meetings: list grouped by month', /December · 2/.test(await mtT('#meetings-log')) && /November · 1/.test(await mtT('#meetings-log')) && /Nov 14 · AA · in person/.test(await mtT('#meetings-log')), await mtT('#meetings-log'));
+  check('meetings: typed text is still text in the open list', /Refuge <b>x<\/b> · online/.test(await mtT('#meetings-log')) && (await mtp.locator('#meetings-log b').count()) === 0, await mtT('#meetings-log'));
+  await mtp.click('[aria-label="Remove AA, Nov 14"]');
+  check('meetings: one tap does not remove', (await mts()).meetings.length === 3 && /Tap again to remove/.test(await mtT('#meetings-log')));
+  await mtp.click('[aria-label="Remove AA, Nov 14"]');
+  check('meetings: second tap removes only that one', JSON.stringify((await mts()).meetings.map(x => x.date)) === '["2026-12-20","2026-12-20"]');
+  check('meetings: never change the drift score', (await mtp.evaluate(() => { const a = getDriftScore().score, k = S.meetings; S.meetings = []; const b = getDriftScore().score; S.meetings = k; return a === b; })) && typeof score0 === 'number');
+  check('meetings: no targets, streaks or grades', !/streak|goal|target|score|only \d|missed|better|worse|%/i.test(await mtT('#meetings-log') + await mtT('#lb-meetings')));
+  await mtp.evaluate(() => openSettings()); await mtp.waitForTimeout(100);
+  check('meetings: listed in Your data', /2 meeting\(s\)/.test(await mtT('#s-storage')), await mtT('#s-storage'));
+  // Years, re-entry lead-up, backup.
+  await mtboot({ ...mtbase, relapses:[{ date:'2026-11-18', startedOn:'2026-11-15' }, { date:'2026-11-03' }], meetings:[{ date:'2026-11-08', type:'AA', how:'' }, { date:'2026-11-14', type:'CA', how:'' }, { date:'2026-11-15', type:'CA', how:'' }] });
+  await mtp.click('#nav-support'); await mtp.click('#lookback [aria-label="Earlier"]');
+  check('re-entry: no meeting count before the tap', !/meetings logged:/.test(await mtT('#lookback')));
+  await mtp.click('#lb-reentry');
+  check('re-entry: meetings in the 7 days before, not the day itself', /Nov 15[\s\S]*meetings logged: 2/.test(await mtT('#lookback')), await mtT('#lookback'));
+  check('re-entry: no zero from before the log began', ((await mtT('#lookback')).match(/meetings logged:/g) || []).length === 1);
+  await mtboot({ ...mtbase, meetings:[{ date:'2025-12-31', type:'CA', how:'' }, { date:'2026-01-01', type:'AA', how:'' }, { date:'bad', type:'AA' }, null] });
+  await mtp.click('#nav-support');
+  check('years: this year only, bad entries ignored', /2026: 1 meeting$/.test(await mtT('#meetings-year')) && await mtp.isDisabled('[aria-label="Later year"]'), await mtT('#meetings-year'));
+  await mtp.click('[aria-label="Earlier year"]');
+  check('years: last year has its own total', /2025: 1 meeting$/.test(await mtT('#meetings-year')) && await mtp.isDisabled('[aria-label="Earlier year"]'), await mtT('#meetings-year'));
+  const mtfile = await mtp.evaluate(async () => { S.meetings = [{ date:'2026-05-05', type:'NA', how:'Online' }]; saveState(); return JSON.stringify(await buildBackup()); });
+  await mtp.evaluate(() => { S.meetings = []; saveState(); });
+  await mtp.setInputFiles('#s-restore', { name:'b.json', mimeType:'application/json', buffer: Buffer.from(mtfile) }); await mtp.waitForTimeout(200);
+  check('meetings: survive backup and restore', JSON.stringify((await mts()).meetings) === '[{"date":"2026-05-05","type":"NA","how":"Online"}]' && /2026: 1 meeting/.test(await mtT('#meetings-year')), JSON.stringify((await mts()).meetings));
+  await mtx.close();
+
   // ── Service worker strategy, checked at the source level.
   // Playwright over file:// cannot register a service worker, so these are
   // static assertions, not behavioural ones. They exist to stop a future edit

@@ -542,6 +542,7 @@ input[type=range]{padding:0;background:transparent;border:none}
     <div id="crisis-support"></div>
     <div id="contacts-list"></div>
     <div class="meeting-item"><div class="h3">Meetings & online rooms</div><a class="meeting-link" href="https://ca-online.org" target="_blank" rel="noopener">Cocaine Anonymous online ↗</a><a class="meeting-link" href="https://www.aa.org/meeting-guide-app" target="_blank" rel="noopener">Alcoholics Anonymous meeting guide ↗</a><a class="meeting-link" href="https://na.org/meetingsearch/" target="_blank" rel="noopener">Narcotics Anonymous meeting search ↗</a><a class="meeting-link" href="https://www.intherooms.com" target="_blank" rel="noopener">In The Rooms ↗</a></div>
+    <div class="card" id="meetings-log"></div>
     <div class="tool-card"><h4>🔄 Re-entry after a relapse</h4><p>You're not starting over. Map what happened so next time we catch it earlier.</p><button class="btn3" onclick="openRelapse()">Open re-entry</button></div>
     <div id="lookback"></div>
     <div id="pattern-view"></div>
@@ -697,6 +698,7 @@ input[type=range]{padding:0;background:transparent;border:none}
     <div class="cq" data-q="reachedOut"><div class="cq-lbl">Reached out to anyone?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Yes</div><div class="cqo" onclick="sel(this)">No</div></div></div>
     <div class="cq" data-q="isolation"><div class="cq-lbl">Isolation level?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">Connected</div><div class="cqo" onclick="sel(this)">Pulling back</div><div class="cqo" onclick="sel(this)">Gone dark</div></div></div>
     <div id="checkin-signals"></div>
+    <div class="cq"><div class="cq-lbl">Any meetings today?</div><div class="small" id="checkin-meetings"></div><button class="linkbtn" onclick="openMeeting()">Log a meeting</button></div>
     <div id="intensity-wrap">
       <div class="range-lbl">Urge intensity: <span id="int-v">not set</span></div>
       <input type="range" id="checkin-intensity" min="1" max="10" value="5" step="1" oninput="markIntensity(this.value)">
@@ -704,6 +706,19 @@ input[type=range]{padding:0;background:transparent;border:none}
     </div>
     <button class="btn2" id="checkin-save" onclick="submitCheckin()">Log today</button>
     <div class="close" id="checkin-close" onclick="closeModal('modal-checkin')">Skip today</div>
+  </div></div>
+
+  <!-- ══════════════════ LOG A MEETING (opens over the check-in) ══════════════════ -->
+  <div class="modal-wrap" id="modal-meeting"><div class="modal">
+    <div class="h2">Log a meeting</div>
+    <div class="sub" style="margin-bottom:16px">Kept on this phone only, like everything else here.</div>
+    <div class="cq" data-q="type"><div class="cq-lbl">Which kind?</div><div class="cq-opts" id="meeting-types"></div>
+      <input id="meeting-other" class="hidden" maxlength="40" placeholder="What is it called?" aria-label="Name of the meeting type" style="margin-top:10px"></div>
+    <div class="cq" data-q="how"><div class="cq-lbl">In person or online?</div><div class="cq-opts"><div class="cqo" onclick="sel(this)">In person</div><div class="cqo" onclick="sel(this)">Online</div></div><div class="small">Optional.</div></div>
+    <div class="cq"><div class="cq-lbl">What day?</div><input type="date" id="meeting-date" aria-label="Day of the meeting"></div>
+    <div class="small" id="meeting-err" aria-live="polite" style="color:var(--red)"></div>
+    <button class="btn2" id="meeting-save" onclick="submitMeeting()">Save meeting</button>
+    <div class="close" onclick="closeModal('modal-meeting')">Close without saving</div>
   </div></div>
 
   <!-- ══════════════════ POST-RELAPSE RE-ENTRY ══════════════════ -->
@@ -854,6 +869,8 @@ const DEFAULT_STATE = {
   affirmation:'', loss:'', clean:'', bingeAmt:0, bingeFreq:4,
   music:'', show:'', clip:'', pod:'',
   memories:[], checkins:[], checkinLog:[], relapses:[],
+  // Meetings the user logged: { date, type, how }. how is '' if left blank.
+  meetings:[],
   mood:'', chatHistory:[], redMode:false,
   // Every start date the day count has run from: { date, setOn, how }.
   // S.startDate is only the current one; a reset used to erase the last.
@@ -972,7 +989,7 @@ async function storageReadout(){
   const el = document.getElementById('s-storage');
   if(!el) return;
   // Re-entry records are left out: they stay behind the tap on Support.
-  let line = (S.memories || []).length + ' photo(s) · ' + (S.checkinLog || []).length + ' check-in(s)';
+  let line = (S.memories || []).length + ' photo(s) · ' + (S.checkinLog || []).length + ' check-in(s) · ' + meetingList().length + ' meeting(s)';
   try {
     if(navigator.storage && navigator.storage.estimate){
       const est = await navigator.storage.estimate();
@@ -997,7 +1014,7 @@ async function storageReadout(){
 // is why this readout exists.
 //
 // BUMP SHELL_BUILD ON EVERY DEPLOY, alongside CACHE in sw.js.
-const SHELL_BUILD = '2026-12-23 · ria-v26';
+const SHELL_BUILD = '2026-12-25 · ria-v27';
 async function buildReadout(){
   const el = document.getElementById('s-build');
   if(!el) return;
@@ -1232,11 +1249,105 @@ function lbReentryList(p){
   if(!list.length) return '<div class="sub">None logged in this period.</div>';
   return list.map(r => {
     const w = lbSum(shiftKey(r.on, -7), shiftKey(r.on, -1)), signs = Object.keys(w.signs);
+    // Shown only once the log had begun; before that, zero would be a guess.
+    const mts = meetingList(), began = mts.length && mts[mts.length - 1].date < r.on;
+    const went = mts.filter(m => m.date >= shiftKey(r.on, -7) && m.date < r.on).length;
     return `<div class="script-block"><div class="sb-label">${dayLabel(r.on)} · ${r.guess ? 'around when you said it started' : 'the day you logged it'}</div><div class="sb-txt">The 7 days before: `
       + (w.days ? `checked in ${w.logged} of ${w.days}` + (w.urges ? ` · strong urges ${w.strong} of ${w.urges}` : '') + (w.reach ? ` · reached out ${w.reached} of ${w.reach}` : '')
-        + (signs.length ? ' · signs: ' + signs.map(escapeHtml).join(', ') : '') : 'before you started using RIA') + '</div></div>';
+        + (signs.length ? ' · signs: ' + signs.map(escapeHtml).join(', ') : '') : 'before you started using RIA')
+      + (began ? ` · meetings logged: ${went}` : '') + '</div></div>';
   }).join('');
 }
+// ─── MEETINGS ─────────────────────────────────────────────────────
+// Only what the user logs. No targets, streaks or reminders, and the count
+// never feeds the drift score: a week without a meeting is not a warning
+// unless the user says so. One form is used from Support and the check-in.
+const MEETING_TYPES = ['AA', 'CA', 'NA', 'GA', 'SMART Recovery'];
+let meetingYear = 0, meetingsOpen = false, meetingArmed = -1;
+function meetingList(){
+  return (Array.isArray(S.meetings) ? S.meetings : []).map((m, i) => ({ m, i }))
+    .filter(x => x.m && /^\d{4}-\d{2}-\d{2}$/.test(x.m.date) && x.m.type)
+    .map(x => ({ date: x.m.date, type: String(x.m.type), how: x.m.how || '', i: x.i }))
+    .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.i - a.i);
+}
+function openMeeting(){
+  // Kinds the user has typed before are offered as buttons next time.
+  const types = [...new Set([...MEETING_TYPES, ...meetingList().map(m => m.type)])];
+  document.getElementById('meeting-types').innerHTML = types.map(t => `<div class="cqo" onclick="pickMeetingType(this)">${escapeHtml(t)}</div>`).join('')
+    + '<div class="cqo" data-other onclick="pickMeetingType(this)">Something else</div>';
+  document.querySelectorAll('#modal-meeting .cqo').forEach(o => o.classList.remove('sel'));
+  const other = document.getElementById('meeting-other'), d = document.getElementById('meeting-date');
+  other.value = ''; other.classList.add('hidden');
+  d.max = todayKey(); d.value = todayKey();
+  text('meeting-err', '');
+  document.getElementById('modal-meeting').classList.add('open');
+}
+function pickMeetingType(el){
+  sel(el);
+  document.getElementById('meeting-other').classList.toggle('hidden', !el.hasAttribute('data-other'));
+}
+function submitMeeting(){
+  const picked = document.querySelector('#meeting-types .cqo.sel');
+  const typed = val('meeting-other').trim().replace(/\s+/g, ' ');
+  let type = !picked ? '' : picked.hasAttribute('data-other') ? typed : picked.textContent.trim();
+  // "aa" typed by hand is the same kind as the AA button.
+  type = [...MEETING_TYPES, ...meetingList().map(m => m.type)].find(t => t.toLowerCase() === type.toLowerCase()) || type;
+  const date = val('meeting-date');
+  if(!type){ text('meeting-err', picked ? 'Type what the meeting is called.' : 'Pick which kind of meeting it was.'); return; }
+  if(!date || date > todayKey() || date < '2000-01-01'){ text('meeting-err', 'Pick a day, today or earlier.'); return; }
+  if(!Array.isArray(S.meetings)) S.meetings = [];
+  S.meetings.push({ date, type, how: readAnswers('modal-meeting').how || '' });
+  if(!saveState()){ S.meetings.pop(); return; }
+  meetingYear = Number(date.slice(0, 4)); meetingArmed = -1;
+  closeModal('modal-meeting'); renderMeetings();
+  showFlash('Meeting logged ✓');
+}
+function removeMeeting(i){
+  if(meetingArmed !== i){ meetingArmed = i; renderMeetings(); return; }
+  S.meetings.splice(i, 1); meetingArmed = -1;
+  saveState(); renderMeetings(); showFlash('Meeting removed');
+}
+function moveMeetingYear(n){ meetingYear += n; meetingArmed = -1; renderMeetings(); }
+function toggleMeetings(){ meetingsOpen = !meetingsOpen; meetingArmed = -1; renderMeetings(); }
+function meetingCounts(list){
+  const by = {}; list.forEach(m => { by[m.type] = (by[m.type] || 0) + 1; });
+  const person = list.filter(m => m.how === 'In person').length, online = list.filter(m => m.how === 'Online').length;
+  return Object.keys(by).sort((a, b) => by[b] - by[a] || (a < b ? -1 : 1)).map(t => lbRow(t, by[t])).join('')
+    + (person || online ? `<div class="small">${[person && person + ' in person', online && online + ' online', list.length - person - online && (list.length - person - online) + ' not marked'].filter(Boolean).join(', ')}</div>` : '');
+}
+function lbMeetings(p, prev){
+  const all = meetingList(), at = q => all.filter(m => m.date >= q.from && m.date <= q.to);
+  const now = at(p), before = at(prev).length;
+  return (now.length ? lbRow('Meetings you logged', now.length) + meetingCounts(now) : '<div class="sub">None logged in this period.</div>')
+    + (before ? `<div class="small">${escapeHtml(prev.name)}: ${before}.</div>` : '');
+}
+function renderMeetings(){
+  const all = meetingList(), today = all.filter(m => m.date === todayKey());
+  text('checkin-meetings', today.length ? 'Logged today: ' + today.map(m => m.type + (m.how ? ' (' + m.how.toLowerCase() + ')' : '')).join(', ') : 'None logged today.');
+  const wrap = document.getElementById('meetings-log');
+  if(wrap){
+    const thisYear = new Date().getFullYear(), firstYear = all.length ? Number(all[all.length - 1].date.slice(0, 4)) : thisYear;
+    meetingYear = Math.min(thisYear, Math.max(Math.min(firstYear, thisYear), meetingYear || thisYear));
+    const list = all.filter(m => m.date.startsWith(meetingYear + '-'));
+    let rows = '', month = '';
+    if(meetingsOpen) list.forEach(m => {
+      if(m.date.slice(0, 7) !== month){
+        month = m.date.slice(0, 7);
+        rows += `<div class="sb-label" style="margin-top:12px">${dateFromKey(m.date).toLocaleDateString('en-CA', { month:'long' })} · ${list.filter(x => x.date.startsWith(month)).length}</div>`;
+      }
+      rows += `<div class="lb-row"><span>${dayLabel(m.date)} · ${escapeHtml(m.type)}${m.how ? ' · ' + escapeHtml(m.how.toLowerCase()) : ''}</span><button class="linkbtn" aria-label="Remove ${escapeHtml(m.type)}, ${dayLabel(m.date)}" onclick="removeMeeting(${m.i})">${meetingArmed === m.i ? 'Tap again to remove' : 'Remove'}</button></div>`;
+    });
+    wrap.innerHTML = '<div class="h3">Meetings you\'ve been to</div>'
+      + (all.length
+        ? `<div class="lb-nav" style="margin-top:10px"><button aria-label="Earlier year" ${meetingYear <= firstYear ? 'disabled' : ''} onclick="moveMeetingYear(-1)">‹</button><div class="h3" id="meetings-year">${meetingYear}: ${list.length} meeting${list.length === 1 ? '' : 's'}</div><button aria-label="Later year" ${meetingYear >= thisYear ? 'disabled' : ''} onclick="moveMeetingYear(1)">›</button></div>`
+          + `<div style="margin-top:8px">${meetingCounts(list)}</div>`
+          + (list.length ? `<button class="linkbtn" id="meetings-toggle" aria-expanded="${meetingsOpen}" onclick="toggleMeetings()">${meetingsOpen ? 'Hide the list' : 'Show each meeting'}</button>` : '') + rows
+        : '<div class="sub">Log the ones you go to and the year adds up here. You can add past ones too.</div>')
+      + '<button class="btn3" style="margin-top:12px" onclick="openMeeting()">Log a meeting</button>';
+  }
+  renderLookback();
+}
+
 function renderLookback(){
   const wrap = document.getElementById('lookback');
   if(!wrap) return;
@@ -1270,6 +1381,7 @@ function renderLookback(){
     + (signs.length ? signs.map(x => lbRow(x, o.signs[x] + (o.signs[x] === 1 ? ' day' : ' days'))).join('') : '<div class="sub">None flagged in this period.</div>')
     + (o.single ? '<div class="small">Some of these check-ins are from when you could pick only one sign a day, so counts may run low.</div>' : '')
     + ((S.triggers?.signals || []).length ? '' : `<div class="small">${NO_SIGNS_HTML}</div>`) + '</div>'
+    + `<div class="lb-sec" id="lb-meetings"><div class="h3">Meetings</div>${lbMeetings(p, prev)}</div>`
     + `<div class="lb-sec"><div class="h3">What you used</div>${lbUsed(p)}</div>`
     + `<div class="lb-sec">${tap}${reentryShown ? lbReentryList(p) : ''}</div></div>`;
 }
@@ -2016,6 +2128,7 @@ function openCheckin(){
     });
     if(prior.urges !== 'None' && isRated(prior)){ if(range) range.value = prior.intensity; markIntensity(prior.intensity); }
   }
+  renderMeetings();
   text('checkin-sub', prior ? "You've already checked in today. These are your answers. Change anything that's different." : 'Honest answers keep you ahead of the drift.');
   text('checkin-save', prior ? 'Update today' : 'Log today');
   text('checkin-close', prior ? 'Close without changing' : 'Skip today');
@@ -2201,7 +2314,7 @@ function submitRelapse(){
   showFlash('Pattern updated. Welcome back. ✓');
 }
 function renderRelapseHistory(){
-  renderPattern();
+  renderMeetings(); renderPattern();
   const wrap = document.getElementById('relapse-history');
   if(!wrap) return;
   const items = (S.relapses || []).slice().reverse().slice(0, 5);
